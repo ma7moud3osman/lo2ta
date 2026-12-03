@@ -15,15 +15,23 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
-      - run: uv sync --frozen --no-dev
-      - name: Work for up to 8 minutes
+      - name: Check secrets
+        id: cfg
+        env:
+          HUB: ${{ secrets.LO2TA_HUB_URL }}
+          TOKEN: ${{ secrets.LO2TA_WORKER_TOKEN }}
+        run: |
+          if [ -n "$HUB" ] && [ -n "$TOKEN" ]; then echo "ready=1" >> "$GITHUB_OUTPUT";
+          else echo "Secrets not configured yet; skipping."; fi
+      - if: steps.cfg.outputs.ready == '1'
+        uses: actions/checkout@v4
+      - if: steps.cfg.outputs.ready == '1'
+        uses: astral-sh/setup-uv@v6
+      - if: steps.cfg.outputs.ready == '1'
+        run: uv sync --frozen --no-dev
+      - if: steps.cfg.outputs.ready == '1'
+        name: Work for up to 8 minutes
         env:
           LO2TA_HUB_URL: ${{ secrets.LO2TA_HUB_URL }}
           LO2TA_WORKER_TOKEN: ${{ secrets.LO2TA_WORKER_TOKEN }}
-        run: |
-          if [ -z "$LO2TA_HUB_URL" ] || [ -z "$LO2TA_WORKER_TOKEN" ]; then
-            echo "Secrets not configured yet; skipping."; exit 0
-          fi
-          uv run lo2ta-worker run --no-browser --max-minutes 8 --idle-sleep 30
+        run: uv run lo2ta-worker run --no-browser --max-minutes 8 --idle-sleep 30
