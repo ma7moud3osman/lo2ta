@@ -62,8 +62,9 @@ def test_product_task_end_to_end(hub):
     url = "https://www.jumia.com.eg/p.html"
     add_task(factory, "jumia.com.eg", url)
     fetcher = FakeFetcher({url: fixture("jumia_product")})
-    assert run_once(client, fetcher, usable_adapters(browser=False)) is True
-    assert fetcher.calls == [(url, False, 7)]
+    assert run_once(client, fetcher, usable_adapters(browser=False)) is False  # Jumia needs Chrome
+    assert run_once(client, fetcher, usable_adapters(browser=True)) is True
+    assert fetcher.calls == [(url, True, 7)]
     with factory() as s:
         assert s.scalars(select(Task)).one().status == TaskStatus.DONE
         obs = s.scalars(select(PriceObservation)).one()
