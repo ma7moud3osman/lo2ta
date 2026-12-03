@@ -1,4 +1,5 @@
-"""Jumia Egypt (jumia.com.eg). Plain HTTP works; listing pages embed product JSON."""
+"""Jumia Egypt (jumia.com.eg). Read with a real browser (owner decision 2026-12-03); listing
+pages embed product JSON."""
 
 import json
 import re
@@ -18,6 +19,9 @@ class JumiaAdapter(Adapter):
     domains = ("jumia.com.eg", "www.jumia.com.eg")
     base_url = "https://www.jumia.com.eg"
     marketplace = True
+    # Jumia rejects plain HTTP clients; a real browser from a home connection reads it.
+    needs_browser = True
+    needs_residential_ip = True
     block_markers = ("captcha-delivery", "attention required! | cloudflare")
     search_path = "/catalog/?q={q}"
     deal_pages = {
