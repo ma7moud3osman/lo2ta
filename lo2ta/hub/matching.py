@@ -162,7 +162,7 @@ _RAM = re.compile(r"(\d{1,2})\s?gb\s*(?:ram|رام)|(?:ram|رام)\s*(\d{1,2})\s
 _STORAGE_RAM_SLASH = re.compile(r"(\d{2,4})\s?gb\s*/\s*(\d{1,2})\s?gb", re.I)
 _MODEL_CODE = re.compile(r"\b([A-Z]{1,4}-?[A-Z]?\d{2,5}[A-Z]{0,3})\b")
 _FAMILY = re.compile(
-    r"\b(galaxy\s+(?:[a-z]\d{1,3}|s\d{2}|z\s?(?:fold|flip)\s?\d)(?:\s?(?:ultra|plus|\+|fe|5g|4g))?"
+    r"\b(galaxy\s+(?:[a-z]\d{1,3}|s\d{2}|z\s?(?:fold|flip)\s?\d)(?:\s?(?:ultra|plus|\+|fe))?"
     r"|iphone\s?\d{1,2}(?:\s?(?:pro\s?max|pro|plus|mini|e))?"
     r"|redmi\s?(?:note\s?)?\d{1,2}[a-z]?(?:\s?pro\+?)?"
     r"|(?:poco|realme|oppo|vivo|honor|infinix|tecno)\s?[a-z]*\s?\d{1,3}[a-z]?(?:\s?pro\+?)?"

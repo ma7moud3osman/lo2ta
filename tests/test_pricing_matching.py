@@ -59,7 +59,7 @@ def test_identity_from_store_titles():
     )
     assert (amazon.brand, amazon.model, amazon.storage, amazon.ram) == (
         "samsung",
-        "galaxya565g",
+        "galaxya56",
         "256gb",
         "8gb",
     )
@@ -102,7 +102,7 @@ def test_cross_store_query_is_readable():
     title = "Samsung Galaxy A56 5G, Android Smartphone, 256GB Storage, 8GB RAM"
     p = Product(title="")
     apply_identity(p, extract_identity(title), title, None)
-    assert cross_store_query(p) == "samsung galaxy a56 5g 256gb"
+    assert cross_store_query(p) == "samsung galaxy a56 256gb"
 
 
 def test_search_relevance():
