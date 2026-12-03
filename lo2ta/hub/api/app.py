@@ -77,6 +77,7 @@ def create_app(
             url=task.url,
             payload=task.payload or {},
             delivery_zone=get_setting(session, "delivery_zone"),
+            min_request_interval_s=site.min_request_interval_s,
             lease_expires_at=task.lease_expires_at,
         )
         session.commit()

@@ -1,0 +1,49 @@
+"""`lo2ta-worker run` — the same worker runs on the hub VM, the owner's Mac and GitHub Actions."""
+
+import argparse
+import logging
+import os
+import sys
+
+from lo2ta.core.config import load_env
+from lo2ta.worker.fetcher import Fetcher, browser_available
+from lo2ta.worker.runner import HubClient, run_loop, run_once, usable_adapters
+
+
+def main(argv: list[str] | None = None) -> None:
+    load_env()
+    p = argparse.ArgumentParser(prog="lo2ta-worker")
+    sub = p.add_subparsers(dest="cmd", required=True)
+    run = sub.add_parser("run")
+    run.add_argument("--once", action="store_true", help="do at most one task, then exit")
+    run.add_argument("--max-minutes", type=float, help="stop after this long (GitHub Actions)")
+    run.add_argument("--idle-sleep", type=float, default=60)
+    run.add_argument("--no-browser", action="store_true")
+    args = p.parse_args(argv)
+
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    hub_url = os.environ.get("LO2TA_HUB_URL")
+    token = os.environ.get("LO2TA_WORKER_TOKEN")
+    if not hub_url or not token:
+        sys.exit("LO2TA_HUB_URL and LO2TA_WORKER_TOKEN must be set (see .env.example)")
+
+    browser = not args.no_browser and browser_available()
+    adapters = usable_adapters(browser)
+    logging.info("worker starting; browser=%s adapters=%s", browser, ",".join(adapters))
+    hub = HubClient(hub_url, token)
+    fetcher = Fetcher()
+    try:
+        if args.once:
+            run_once(hub, fetcher, adapters)
+        else:
+            max_seconds = args.max_minutes * 60 if args.max_minutes else None
+            done = run_loop(
+                hub, fetcher, adapters, idle_sleep=args.idle_sleep, max_seconds=max_seconds
+            )
+            logging.info("worker finished; %d task(s) done", done)
+    finally:
+        fetcher.close()
+
+
+if __name__ == "__main__":
+    main()

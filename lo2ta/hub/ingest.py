@@ -13,15 +13,27 @@ def seller_key(name: str) -> str:
     return " ".join(name.lower().split())
 
 
-def resolve_seller_type(offer: Offer, key: str, trusted: set[str]) -> SellerType:
+def resolve_seller_type(
+    offer: Offer, key: str, trusted: set[str], marketplace: bool = False
+) -> SellerType:
     if offer.first_party:
         return SellerType.FIRST_PARTY
     if key and key in trusted:
         return SellerType.TRUSTED
     if offer.first_party is False:
         return SellerType.THIRD_PARTY
-    # Unknown: a page that names no seller is the store itself (single-seller shops).
-    return SellerType.FIRST_PARTY if not key else SellerType.THIRD_PARTY
+    # Unknown seller: on a single-seller shop it is the store itself; on a marketplace we
+    # cannot tell, so assume third party (never a false "official" deal, spec anti-goal 2).
+    return SellerType.FIRST_PARTY if not key and not marketplace else SellerType.THIRD_PARTY
+
+
+def _is_marketplace(site: Site) -> bool:
+    from lo2ta.adapters.registry import get_adapter
+
+    try:
+        return get_adapter(site.adapter).marketplace
+    except KeyError:
+        return False
 
 
 def get_or_create_listing(
@@ -37,7 +49,7 @@ def get_or_create_listing(
         listing = Listing(site_id=site.id, url=url, seller_key=key, first_seen_at=now)
         session.add(listing)
     listing.seller_name = offer.seller_name
-    listing.seller_type = resolve_seller_type(offer, key, trusted)
+    listing.seller_type = resolve_seller_type(offer, key, trusted, _is_marketplace(site))
     if offer.title:
         listing.title = offer.title[:500]
     if offer.image_url:

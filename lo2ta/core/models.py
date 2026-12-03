@@ -105,7 +105,8 @@ class StockStatus(enum.StrEnum):
 
 
 class TaskKind(enum.StrEnum):
-    FETCH_PAGE = "fetch_page"
+    FETCH_PAGE = "fetch_page"  # one product page -> offers per seller
+    FETCH_LISTING = "fetch_listing"  # search / category / deals page -> one offer per product
 
 
 class TaskStatus(enum.StrEnum):

@@ -108,7 +108,7 @@ def main(argv: list[str] | None = None) -> None:
 
     sub.add_parser("list-workers").set_defaults(fn=cmd_list_workers)
 
-    st = sub.add_parser("set", help='set a hub setting, value as JSON (e.g. \'"Cairo"\')')
+    st = sub.add_parser("set", help="set a hub setting, value as JSON (e.g. '\"Cairo\"')")
     st.add_argument("key")
     st.add_argument("value")
     st.set_defaults(fn=cmd_set)

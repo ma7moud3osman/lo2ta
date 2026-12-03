@@ -35,6 +35,7 @@ class TaskOut(BaseModel):
     url: str
     payload: dict
     delivery_zone: str | None
+    min_request_interval_s: int = 20
     lease_expires_at: datetime
 
 
