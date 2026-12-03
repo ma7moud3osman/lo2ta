@@ -79,6 +79,19 @@ def product_rows(session: Session, product: Product, now: datetime) -> list[Row]
         if obs is None or now - obs.observed_at > FRESH:
             continue
         rows.append(Row(listing, obs))
+    # One row per store page: a search-page reading (no seller) and a product-page reading
+    # (named seller) of the same page are the same offer — keep the newest, prefer named sellers.
+    by_page: dict[tuple[int, str], Row] = {}
+    for row in rows:
+        key = (row.listing.site_id, row.listing.url)
+        cur = by_page.get(key)
+        newer = cur is None or row.obs.observed_at > cur.obs.observed_at + timedelta(hours=1)
+        same_age = cur is not None and abs(row.obs.observed_at - cur.obs.observed_at) <= timedelta(
+            hours=1
+        )
+        if newer or (same_age and row.listing.seller_key and not cur.listing.seller_key):
+            by_page[key] = row
+    rows = list(by_page.values())
     in_stock = [r for r in rows if r.obs.stock != StockStatus.OUT_OF_STOCK]
     out = [r for r in rows if r.obs.stock == StockStatus.OUT_OF_STOCK]
     return sorted(in_stock, key=lambda r: r.price) + sorted(out, key=lambda r: r.price)

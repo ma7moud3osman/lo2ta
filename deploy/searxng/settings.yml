@@ -1,0 +1,7 @@
+use_default_settings: true
+server:
+  # Overridden by SEARXNG_SECRET in production; only reachable inside the compose network.
+  secret_key: "change-me-via-SEARXNG_SECRET"
+  limiter: false
+search:
+  formats: [html, json]

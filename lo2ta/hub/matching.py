@@ -104,6 +104,20 @@ BRANDS = [
     "zara",
     "h&m",
 ]
+# Model families that identify the brand when the title omits it (e.g. noon titles).
+FAMILY_BRANDS = {
+    "galaxy": "samsung",
+    "iphone": "apple",
+    "redmi": "xiaomi",
+    "poco": "xiaomi",
+    "pixel": "google",
+    "realme": "realme",
+    "oppo": "oppo",
+    "vivo": "vivo",
+    "honor": "honor",
+    "infinix": "infinix",
+    "tecno": "tecno",
+}
 COLORS = [
     "black",
     "white",
@@ -199,16 +213,22 @@ def extract_identity(title: str, brand_hint: str | None = None) -> Identity:
         brand = next(
             (b for b in BRANDS if re.search(rf"(?<![a-z]){re.escape(b)}(?![a-z])", low)), None
         )
+    fam = _FAMILY.search(low)
+    if not brand and fam:
+        brand = next(
+            (b for word, b in FAMILY_BRANDS.items() if fam.group(1).startswith(word)), None
+        )
     if brand in ("redmi", "poco"):
         brand = "xiaomi"
     ident.brand = brand
-    fam = _FAMILY.search(low)
     if fam:
         ident.model = re.sub(r"\s+", "", fam.group(1)).replace("+", "plus")
+        ident.extra["model_text"] = " ".join(fam.group(1).split())
     else:
         code = _MODEL_CODE.search(title)
         if code:
             ident.model = code.group(1).lower().replace("-", "")
+            ident.extra["model_text"] = code.group(1)
     m = _STORAGE_RAM_SLASH.search(low)
     if m:
         ident.storage, ident.ram = f"{m.group(1)}gb", f"{m.group(2)}gb"
@@ -230,6 +250,8 @@ def extract_identity(title: str, brand_hint: str | None = None) -> Identity:
         ident.region = "international"
     elif "middle east" in low:
         ident.region = "middle_east"
+    elif "local version" in low or "local warranty" in low or "ضمان محلي" in low:
+        ident.region = "local"
     size = _SIZE.search(low)
     if size:
         value = float(size.group(1).replace(",", "."))
@@ -450,8 +472,22 @@ def attach_listing(
     return product
 
 
+def _same_variant(a: Listing, b: Listing) -> bool:
+    ia, ib = extract_identity(a.title), extract_identity(b.title)
+    return ia.key() == ib.key() and ia.attributes() == ib.attributes()
+
+
 def ask_match(session: Session, listing: Listing, product: Product, chat_id: int | None) -> None:
     from lo2ta.hub.cards import enqueue
+
+    # One question per product variant: if an identical variant is already waiting, wait too.
+    if any(
+        other.id != listing.id
+        and other.match_status == MatchStatus.UNCERTAIN
+        and _same_variant(other, listing)
+        for other in product.listings
+    ):
+        return
 
     if chat_id is None:
         admin = session.scalar(
@@ -498,6 +534,9 @@ def record_match_answer(session: Session, user: User, listing_id: int, same: boo
         )
     if same:
         listing.match_status = MatchStatus.CONFIRMED
+        for other in list(listing.product.listings):
+            if other.match_status == MatchStatus.UNCERTAIN and _same_variant(other, listing):
+                other.match_status = MatchStatus.CONFIRMED
         from lo2ta.hub.deals import release_held
 
         release_held(session, listing, now)

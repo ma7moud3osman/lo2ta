@@ -81,11 +81,8 @@ def note_candidate(session: Session, user: User | None, url: str, now: datetime)
     site = _generic_site(session, domain, now)
     if not site.active and candidate.status == CandidateStatus.PARKED:
         return [Reply(t("store_not_supported", user.language if user else "ar"))]
-    product = Product(title="")
-    session.add(product)
-    session.flush()
     if user is not None:
-        request_page(session, site.id, url, product.id, user.telegram_id, now)
+        request_page(session, site.id, url, None, user.telegram_id, now)
         task = session.scalar(
             select(Task).where(Task.site_id == site.id, Task.url == url).order_by(Task.id.desc())
         )

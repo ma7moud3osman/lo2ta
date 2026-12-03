@@ -25,13 +25,15 @@ def _store(
     return cls()
 
 
+# Search pages of these stores carry no structured data (checked 2026-12-03), so they take part
+# in product links and deal scans only; cross-store search needs a dedicated adapter per store.
 ADAPTERS: list[Adapter] = [
     GenericAdapter(),
     # Electronics & appliances
-    _store("btech", "B.TECH", "btech.com", "/en/catalogsearch/result/?q={q}"),
-    _store("two_b", "2B", "2b.com.eg", "/en/catalogsearch/result/?q={q}"),
-    _store("raya", "Raya Shop", "rayashop.com", "/en/catalogsearch/result/?q={q}"),
-    _store("dream2000", "Dream 2000", "dream2000.com", "/catalogsearch/result/?q={q}"),
+    _store("btech", "B.TECH", "btech.com"),
+    _store("two_b", "2B", "2b.com.eg"),
+    _store("raya", "Raya Shop", "rayashop.com"),
+    _store("dream2000", "Dream 2000", "dream2000.com"),
     _store(
         "carrefour_eg",
         "Carrefour Egypt",

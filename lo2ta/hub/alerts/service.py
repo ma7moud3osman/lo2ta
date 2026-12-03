@@ -170,10 +170,21 @@ def task_replies(
     user = session.scalar(select(User).where(User.telegram_id == chat_id))
     lang = (user.language if user else None) or "ar"
     product = session.get(Product, payload["product_id"]) if payload.get("product_id") else None
+    if task.status == TaskStatus.DONE and product is None and observations:
+        # First fetch of a new link: match it to an existing product or create one.
+        from lo2ta.hub.matching import attach_listing
+
+        for obs in observations:
+            listing = session.get(Listing, obs.listing_id)
+            product = attach_listing(
+                session,
+                listing,
+                ask_chat=chat_id,
+                prefer_product_id=product.id if product else None,
+            )
+        payload["product_id"] = product.id
     if task.status == TaskStatus.DONE and product is not None:
         session.refresh(product)
-        if not product.title:
-            product.title = next((lst.title for lst in product.listings if lst.title), "")
         text, buttons = render_product_card(session, product, lang, now)
         photo = next((lst.image_url for lst in product.listings if lst.image_url), None)
         enqueue(session, chat_id, text, buttons, photo_url=photo)
@@ -181,6 +192,9 @@ def task_replies(
         from lo2ta.hub.search import link_followup
 
         link_followup(session, product, chat_id, now)
+    elif task.status == TaskStatus.DONE:
+        enqueue(session, chat_id, t("fetch_failed", lang))
+        payload["replied"] = True
     elif not payload.get("failed_notice"):
         enqueue(session, chat_id, t("fetch_failed", lang))
         payload["failed_notice"] = True

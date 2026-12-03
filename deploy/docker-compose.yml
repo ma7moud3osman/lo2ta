@@ -1,0 +1,48 @@
+# Hub stack. Runs the same on the owner's Mac and on the Oracle Always Free VM (spec §7.14).
+#   cp .env.example .env   # fill in values
+#   docker compose -f deploy/docker-compose.yml up -d --build
+services:
+  hub:
+    build: ..
+    env_file: ../.env
+    environment:
+      LO2TA_DB_URL: sqlite:////data/lo2ta.db
+      LO2TA_SEARXNG_URL: http://searxng:8080
+    volumes:
+      - lo2ta-data:/data
+    restart: unless-stopped
+
+  # Cloud-safe worker next to the hub (stores that don't need a home connection or browser).
+  worker:
+    build: ..
+    env_file: ../.env
+    environment:
+      LO2TA_HUB_URL: http://hub:8000
+      LO2TA_WORKER_TOKEN: ${LO2TA_HUB_WORKER_TOKEN:-}
+    command: ["lo2ta-worker", "run", "--no-browser"]
+    depends_on: [hub]
+    restart: unless-stopped
+
+  # Free metasearch for long-tail store discovery (spec §7.2 tier 3).
+  searxng:
+    image: searxng/searxng:latest
+    volumes:
+      - ./searxng:/etc/searxng
+    restart: unless-stopped
+
+  # Free automatic HTTPS (Let's Encrypt). Needs LO2TA_DOMAIN (e.g. a free DuckDNS name)
+  # pointing at this machine, with ports 80/443 open.
+  caddy:
+    image: caddy:2
+    ports: ["80:80", "443:443"]
+    environment:
+      LO2TA_DOMAIN: ${LO2TA_DOMAIN:-localhost}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    depends_on: [hub]
+    restart: unless-stopped
+
+volumes:
+  lo2ta-data:
+  caddy-data:

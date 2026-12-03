@@ -1,0 +1,29 @@
+# Scheduled cloud worker (spec §7.1). Budget for a private repo (2,000 free minutes/month):
+# 6 runs/day x ~10 billed minutes = ~1,800 minutes/month. Do not raise the frequency without
+# lowering --max-minutes.
+# Needs repository secrets LO2TA_HUB_URL and LO2TA_WORKER_TOKEN (a worker registered with no caps).
+name: lo2ta-worker
+on:
+  schedule:
+    - cron: "17 */4 * * *"
+  workflow_dispatch:
+concurrency:
+  group: lo2ta-worker
+  cancel-in-progress: false
+jobs:
+  work:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --frozen --no-dev
+      - name: Work for up to 8 minutes
+        env:
+          LO2TA_HUB_URL: ${{ secrets.LO2TA_HUB_URL }}
+          LO2TA_WORKER_TOKEN: ${{ secrets.LO2TA_WORKER_TOKEN }}
+        run: |
+          if [ -z "$LO2TA_HUB_URL" ] || [ -z "$LO2TA_WORKER_TOKEN" ]; then
+            echo "Secrets not configured yet; skipping."; exit 0
+          fi
+          uv run lo2ta-worker run --no-browser --max-minutes 8 --idle-sleep 30

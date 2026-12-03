@@ -92,3 +92,14 @@ def test_compare_variants():
 def test_grocery_unit_size():
     i = extract_identity("Juhayna Full Cream Milk 1 L x 6")
     assert (i.brand, i.unit_size, i.unit) == ("juhayna", 6000, "ml")
+
+
+def test_cross_store_query_is_readable():
+    from lo2ta.core.models import Product
+    from lo2ta.hub.matching import apply_identity
+    from lo2ta.hub.search import cross_store_query
+
+    title = "Samsung Galaxy A56 5G, Android Smartphone, 256GB Storage, 8GB RAM"
+    p = Product(title="")
+    apply_identity(p, extract_identity(title), title, None)
+    assert cross_store_query(p) == "samsung galaxy a56 5g 256gb"

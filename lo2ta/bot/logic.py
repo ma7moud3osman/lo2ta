@@ -120,24 +120,25 @@ def add_link(session: Session, user: User, url: str, now: datetime) -> list[Repl
             Listing.site_id == site.id, Listing.url == canonical, Listing.product_id.is_not(None)
         )
     )
+    product_id = None
     if listing is not None:
         product = session.get(Product, listing.product_id)
+        product_id = product.id
         obs = latest_obs(session, listing.id)
         if obs is not None and now - obs.observed_at < FRESH_ENOUGH:
             text, buttons = render_product_card(session, product, lang, now)
             return [Reply(text, buttons, listing.image_url)]
-    else:
-        product = Product(title="")
-        session.add(product)
-        session.flush()
-    request_page(session, site.id, canonical, product.id, user.telegram_id, now)
+    # New links get their product after the first fetch, by matching (lo2ta.hub.alerts).
+    request_page(session, site.id, canonical, product_id, user.telegram_id, now)
     return [Reply(t("fetching", lang))]
 
 
 def request_page(
-    session: Session, site_id: int, url: str, product_id: int, chat_id: int, now: datetime
+    session: Session, site_id: int, url: str, product_id: int | None, chat_id: int, now: datetime
 ) -> None:
-    payload = {"product_id": product_id, "reply_chat": chat_id}
+    payload = {"reply_chat": chat_id}
+    if product_id is not None:
+        payload["product_id"] = product_id
     task = enqueue_page(session, site_id, url, now, payload=payload, priority=LINK_PRIORITY)
     if task is None:  # already queued: attach this user's reply to it and bump priority
         task = session.scalar(

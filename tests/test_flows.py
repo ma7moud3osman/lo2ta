@@ -526,3 +526,67 @@ def test_history_reply_gives_advice(session):
 
 def test_observation_count_sanity(session):
     assert session.scalars(select(PriceObservation)).all() == []
+
+
+def test_same_product_from_two_store_links_is_one_product(session):
+    u = f.user(session)
+    state = logic.State()
+    hooks = [task_replies]
+    logic.text_message(session, u, "https://www.amazon.eg/dp/B0DZHP3Q8M", state, NOW)
+    logic.text_message(
+        session, u, "https://www.noon.com/egypt-en/galaxy-a56/N70158930V/p/", state, NOW
+    )
+    t1, t2 = session.scalars(select(Task).where(Task.priority == 100).order_by(Task.id)).all()
+    complete(
+        session,
+        t1,
+        [
+            Offer(
+                title="Samsung Galaxy A56 5G, 256GB Storage, 8GB RAM, Awesome Graphite",
+                seller_name="Amazon.eg",
+                first_party=True,
+                price_piasters=2_530_000,
+            )
+        ],
+        hooks,
+    )
+    complete(
+        session,
+        t2,
+        [
+            Offer(
+                title="Galaxy A56 5G Dual SIM Awesome Graphite 8GB RAM 256GB - Middle East Version",
+                seller_name="noon",
+                first_party=True,
+                price_piasters=2_485_500,
+            )
+        ],
+        hooks,
+    )
+    assert t1.payload["product_id"] == t2.payload["product_id"]
+    # Region only stated on one side ("Middle East Version"): the user is asked, not guessed.
+    question = next(m for m in outbox(session) if m.buttons and "same:" in m.buttons[0][0]["data"])
+    assert question.chat_id == u.telegram_id
+    logic.callback(session, u, question.buttons[0][0]["data"], state, NOW)
+    product = session.get(Product, t1.payload["product_id"])
+    from lo2ta.hub.cards import render_product_card
+
+    card, _ = render_product_card(session, product, "ar", NOW)
+    assert "1. noon" in card and "2. Amazon Egypt" in card
+
+
+def test_card_shows_one_row_per_store_page(session):
+    from lo2ta.hub.cards import product_rows
+
+    s = f.site(session, "amazon.eg")
+    p = f.product(session)
+    url = "https://www.amazon.eg/dp/B0DZHP3Q8M"
+    from_search = f.listing(session, s, p, url=url, seller_type=SellerType.THIRD_PARTY)
+    from_page = f.listing(
+        session, s, p, url=url, seller_key="yalla tager", seller_type=SellerType.THIRD_PARTY
+    )
+    f.obs(session, from_search, 25300, days_ago=0.01)
+    f.obs(session, from_page, 25300, days_ago=0.02)
+    session.refresh(p)
+    [row] = product_rows(session, p, NOW)
+    assert row.listing.id == from_page.id

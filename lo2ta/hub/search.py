@@ -78,9 +78,13 @@ def start_search(session: Session, user: User, query: str, now: datetime):
 
 
 def cross_store_query(product: Product) -> str | None:
+    """Readable query for store search boxes, e.g. "samsung galaxy a56 5g 256gb"."""
     if not product.brand or not product.model:
         return None
-    parts = [product.brand, product.model]
+    ident = extract_identity(product.title or "", product.brand)
+    model_text = ident.extra.get("model_text") if ident.model == product.model else None
+    parts = [product.brand] if not (model_text or "").lower().startswith(product.brand) else []
+    parts.append(model_text or product.model)
     storage = (product.variant or {}).get("storage")
     if storage:
         parts.append(storage)
