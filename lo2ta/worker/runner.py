@@ -32,6 +32,55 @@ class HubClient:
         resp.raise_for_status()
 
 
+class DirectHub:
+    """Lease and report straight through the central database (Supabase): no reachable hub
+    server needed. Same interface as HubClient."""
+
+    def __init__(self, session_factory, token: str, clock=None):
+        from datetime import UTC, datetime
+
+        from lo2ta.hub.api.app import hash_token
+        from lo2ta.hub.hooks import default_hooks
+
+        self.factory = session_factory
+        self.token_hash = hash_token(token)
+        self.hooks = default_hooks()
+        self.clock = clock or (lambda: datetime.now(UTC))
+
+    def _worker(self, session):
+        from sqlalchemy import select
+
+        from lo2ta.core.models import Worker
+
+        worker = session.scalar(select(Worker).where(Worker.token_hash == self.token_hash))
+        if worker is None or not worker.active:
+            raise PermissionError("unknown or inactive worker token")
+        return worker
+
+    def lease(self, adapters: list[str] | None) -> TaskOut | None:
+        from lo2ta.hub.service import lease_for
+
+        with self.factory() as session:
+            out = lease_for(session, self._worker(session), self.clock(), adapters)
+            session.commit()
+            return out
+
+    def report(self, task_id: int, result: ResultIn) -> None:
+        from lo2ta.hub.service import NotLeasedError
+        from lo2ta.hub.service import report as report_result
+
+        with self.factory() as session:
+            try:
+                report_result(
+                    session, self._worker(session), task_id, result, self.clock(), self.hooks
+                )
+            except NotLeasedError:
+                log.warning("task %s: lease lost before reporting", task_id)
+                session.rollback()
+                return
+            session.commit()
+
+
 def usable_adapters(browser: bool) -> list[str]:
     return [a.name for a in all_adapters().values() if browser or not a.needs_browser]
 
@@ -92,8 +141,13 @@ def run_loop(
             if run_once(hub, fetcher, adapters):
                 done += 1
                 continue
-        except httpx.HTTPError as e:
+        except (httpx.HTTPError, OSError) as e:
             log.warning("hub unreachable: %s", e)
+        except Exception as e:  # database briefly unreachable (laptop wake, network change)
+            if type(e).__module__.startswith(("sqlalchemy", "psycopg")):
+                log.warning("database unreachable: %s", e)
+            else:
+                raise
         if max_seconds is not None and clock() - started + idle_sleep >= max_seconds:
             break
         sleep(idle_sleep)

@@ -60,39 +60,37 @@ A personal price-intelligence tool for the Egyptian e-commerce market. It:
 
 ## 7. Decided design
 
-### 7.1 Runtime topology — three free workers, one hub (owner decision: use all three)
+### 7.1 Runtime topology — shared database, Mac and GitHub Actions (owner decision, revised 2026-12-03)
 
-**Hub.** An Oracle Cloud *Always Free* ARM VM, always on. It runs:
+Oracle Cloud rejected the owner's card, so there is no always-on server. The owner chose **Supabase + the Mac + GitHub Actions**, all free.
 
-- the database;
-- the hub API that workers talk to;
-- the scheduler;
-- the Telegram bot;
-- the web dashboard.
+**Hub = the shared database.** A free Supabase Postgres project holds everything: products, prices, watches, the task queue, the outbox of Telegram messages, chat state and job times. Every process connects to it directly; nothing needs to be reachable from outside.
 
-Oracle asks for a bank card at sign-up for verification only. The owner accepted this.
+**The Mac, while awake** (launchd agents):
 
-**Workers.** All three run the **same** worker package. Each one pulls tasks from the hub over HTTPS and pushes results back. Pull, not push, because the Mac and GitHub Actions are not reachable from outside.
+- `lo2ta-hub serve`: the Telegram bot (instant replies), the scheduler and the dashboard. It writes a heartbeat to the database every minute.
+- `lo2ta-worker run`: the home connection plus Google Chrome, for the stores that block cloud servers or need a browser (Amazon, Noon, Jumia).
 
-1. **Hub-local worker:** on the Oracle VM.
-2. **Owner's Mac:** run by a `launchd` agent while the Mac is awake. It uses the home connection, which big stores block much less than cloud servers.
-3. **GitHub Actions:** a scheduled workflow, about hourly. It stays within free minutes: either a public repo with no secrets in code, or a private repo under 2,000 minutes a month. Builder decides which one and sizes the run time.
+**GitHub Actions, every 3 hours** (private repo, ~1,700 of 2,000 free minutes a month):
+
+- applies migrations;
+- `lo2ta-hub tick`: runs the due jobs (re-checks, deal scans, daily digest). Only when the Mac heartbeat is older than 5 minutes, it also answers waiting Telegram messages and sends queued alerts. This keeps the two from polling Telegram at the same time;
+- a worker without a browser for about 4 minutes, then one more `tick` to send what it produced.
 
 **Routing:**
 
 - Each store adapter declares what it needs:
-  - `needs_residential_ip` (Amazon and Noon by default);
-  - `needs_browser` (pages built by JavaScript);
+  - `needs_residential_ip` (Amazon, Noon, Jumia);
+  - `needs_browser` (pages built by JavaScript: Noon, Jumia, Carrefour);
   - a per-site rate limit.
-- The scheduler gives a task only to a worker that meets those needs. A task is held as a *lease* with an expiry.
+- A worker only leases tasks it qualifies for. A task is held as a *lease* with an expiry.
 - Failed, blocked or expired tasks go back in the queue for another worker that qualifies.
-- A residential-only task falls back to cloud workers only after a set delay. The aim is that monitoring degrades instead of stopping when the Mac is off.
+- A residential-only task falls back to cloud workers only after a set delay (3 hours). Monitoring degrades instead of stopping when the Mac is off.
+- Workers identify themselves with a per-worker token.
 
-**Reaching the hub:**
+**Accepted trade-offs:** while the Mac sleeps, bot replies and alerts wait up to 3 hours, and browser-only stores are not checked. The dashboard opens only while the Mac is awake.
 
-- Address: a free DuckDNS subdomain, or a free Cloudflare Tunnel. The builder picks one; no paid domain.
-- Certificate: free automatic HTTPS (Let's Encrypt, e.g. via Caddy).
-- Workers sign in with a per-worker token.
+**Optional:** the HTTP worker API and `deploy/docker-compose.yml` remain for running an always-on hub on any machine later.
 
 ### 7.2 Store coverage & discovery
 
@@ -287,7 +285,8 @@ It must work when the AI is absent.
 ### 7.14 Hub portability (assistant's call)
 
 - The hub is packaged so it can run unchanged on any machine.
-- If Oracle Always Free capacity is not available, the hub runs on the owner's Mac for now, accepting downtime while the Mac is off. It moves to the VM once capacity is available.
+- The same code runs against SQLite (development) or Postgres (Supabase, production); tests run on both.
+- If an always-on machine becomes available, it can run `lo2ta-hub serve` and a worker against the same database with no code change.
 - SearXNG and the headless browser are optional on the hub. Without them, discovery and browser-only adapters simply wait for a capable worker.
 
 ### 7.15 Language
@@ -320,7 +319,7 @@ It must work when the AI is absent.
 ## 9. Left to the builder
 
 - Library choices (HTTP client, headless browser, bot framework, web framework, charting).
-- Database engine. SQLite is enough at this scale; it must allow writes from the hub API at the same time.
+- Database engine. Decided: Supabase Postgres in production (shared by all processes); SQLite for local development.
 - How to package and deploy the hub and worker (e.g. containers or systemd).
 - Free tunnel or DNS option. Public vs private GitHub repo for the scheduled worker.
 - The exact Tier-1 store list per category, after checking which stores are reachable.

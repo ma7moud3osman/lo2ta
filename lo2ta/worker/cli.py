@@ -7,7 +7,7 @@ import sys
 
 from lo2ta.core.config import load_env
 from lo2ta.worker.fetcher import Fetcher, browser_available
-from lo2ta.worker.runner import HubClient, run_loop, run_once, usable_adapters
+from lo2ta.worker.runner import DirectHub, HubClient, run_loop, run_once, usable_adapters
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -22,15 +22,20 @@ def main(argv: list[str] | None = None) -> None:
     args = p.parse_args(argv)
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-    hub_url = os.environ.get("LO2TA_HUB_URL")
-    token = os.environ.get("LO2TA_WORKER_TOKEN")
-    if not hub_url or not token:
-        sys.exit("LO2TA_HUB_URL and LO2TA_WORKER_TOKEN must be set (see .env.example)")
+    hub_url = os.environ.get("LO2TA_HUB_URL", "").strip()
+    token = os.environ.get("LO2TA_WORKER_TOKEN", "").strip()
+    if not token:
+        sys.exit("LO2TA_WORKER_TOKEN must be set (see .env.example)")
 
     browser = not args.no_browser and browser_available()
     adapters = usable_adapters(browser)
     logging.info("worker starting; browser=%s adapters=%s", browser, ",".join(adapters))
-    hub = HubClient(hub_url, token)
+    if hub_url:
+        hub = HubClient(hub_url, token)
+    else:  # central database mode (Supabase)
+        from lo2ta.core.db import make_engine, make_session_factory
+
+        hub = DirectHub(make_session_factory(make_engine()), token)
     fetcher = Fetcher()
     try:
         if args.once:

@@ -124,16 +124,15 @@ def run_discovery(session: Session, now: datetime, client: httpx.Client | None =
     base = os.environ.get("LO2TA_SEARXNG_URL", "").strip()
     if not base:
         return 0
-    titles = [
-        p.title
-        for p in session.scalars(
-            select(Product)
+    titles = list(
+        session.scalars(
+            select(Product.title)
             .join(Watch)
             .where(Watch.active.is_(True), Product.title != "")
             .distinct()
             .limit(MAX_QUERIES_PER_RUN)
         )
-    ]
+    )
     queries = [f"سعر {title[:60]}" for title in titles] + SEED_QUERIES
     known = {d for d in session.scalars(select(Site.domain))} | {
         d for d in session.scalars(select(SiteCandidate.domain))

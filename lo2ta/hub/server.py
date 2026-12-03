@@ -10,20 +10,12 @@ import uvicorn
 
 from lo2ta.core.config import load_env
 from lo2ta.core.db import make_engine, make_session_factory
-from lo2ta.hub.alerts.service import task_replies, watch_alerts
 from lo2ta.hub.api.app import create_app
+from lo2ta.hub.hooks import default_hooks
 from lo2ta.hub.jobs import run_due_jobs
 
 log = logging.getLogger("lo2ta.hub")
 SCHEDULER_TICK_S = 60
-
-
-def default_hooks():
-    from lo2ta.hub.deals import deal_hook
-    from lo2ta.hub.discovery import probe_hook
-    from lo2ta.hub.search import search_hook
-
-    return [probe_hook, task_replies, watch_alerts, search_hook, deal_hook]
 
 
 def scheduler_loop(session_factory, stop: threading.Event) -> None:

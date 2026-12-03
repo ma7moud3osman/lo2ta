@@ -130,3 +130,21 @@ def test_rate_limiter_spaces_requests_per_host():
     rl.wait("b", 10)  # other host: no wait
     rl.wait("a", 10)
     assert len(slept) == 1 and 10 <= slept[0] <= 15
+
+
+def test_direct_database_worker(migrated_engine):
+    from lo2ta.worker.runner import DirectHub
+
+    factory = make_session_factory(migrated_engine)
+    with factory() as s:
+        s.add(Worker(name="gh", token_hash=hash_token("direct"), capabilities=[]))
+        s.add(Site(domain="btech.com", name="B.TECH", adapter="btech"))
+        s.commit()
+    add_task(factory, "btech.com", "https://www.btech.com/p.html")
+    hub = DirectHub(factory, "direct", clock=lambda: NOW)
+    html = '<script type="application/ld+json">{"@type":"Product","name":"TV","offers":{"price":"9999","priceCurrency":"EGP"}}</script>'
+    assert run_once(hub, FakeFetcher({"https://www.btech.com/p.html": html}), ["btech"]) is True
+    with factory() as s:
+        assert s.scalars(select(PriceObservation)).one().price_piasters == 999_900
+        assert s.scalars(select(Task)).one().status == TaskStatus.DONE
+    assert run_once(hub, FakeFetcher(), ["btech"]) is False

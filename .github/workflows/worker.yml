@@ -1,27 +1,35 @@
-# Scheduled cloud worker (spec §7.1). Budget for a private repo (2,000 free minutes/month):
-# 6 runs/day x ~10 billed minutes = ~1,800 minutes/month. Do not raise the frequency without
-# lowering --max-minutes.
-# Needs repository secrets LO2TA_HUB_URL and LO2TA_WORKER_TOKEN (a worker registered with no caps).
-name: lo2ta-worker
+# Cloud half of Lo2ta (Supabase mode). Every 3 hours it:
+#   1. applies database migrations (safe to repeat),
+#   2. runs `tick`: periodic jobs (re-checks, deal scans, daily digest) and, only while the Mac
+#      bot is offline, answers waiting Telegram messages and sends queued alerts,
+#   3. works on fetch tasks that need no browser for up to 4 minutes.
+# Budget for a private repo (2,000 free minutes/month): 8 runs/day x ~7 billed minutes
+# = ~1,700 minutes/month. Do not raise the frequency without lowering --max-minutes.
+# Repository secrets: LO2TA_DB_URL, LO2TA_WORKER_TOKEN (a worker registered with no caps),
+# LO2TA_TELEGRAM_TOKEN, LO2TA_ADMIN_TELEGRAM_ID, LO2TA_SECRET.
+name: lo2ta-cloud
 on:
   schedule:
-    - cron: "17 */4 * * *"
+    - cron: "17 */3 * * *"
   workflow_dispatch:
 concurrency:
-  group: lo2ta-worker
+  group: lo2ta-cloud
   cancel-in-progress: false
 jobs:
   work:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 10
+    env:
+      LO2TA_DB_URL: ${{ secrets.LO2TA_DB_URL }}
+      LO2TA_WORKER_TOKEN: ${{ secrets.LO2TA_WORKER_TOKEN }}
+      LO2TA_TELEGRAM_TOKEN: ${{ secrets.LO2TA_TELEGRAM_TOKEN }}
+      LO2TA_ADMIN_TELEGRAM_ID: ${{ secrets.LO2TA_ADMIN_TELEGRAM_ID }}
+      LO2TA_SECRET: ${{ secrets.LO2TA_SECRET }}
     steps:
       - name: Check secrets
         id: cfg
-        env:
-          HUB: ${{ secrets.LO2TA_HUB_URL }}
-          TOKEN: ${{ secrets.LO2TA_WORKER_TOKEN }}
         run: |
-          if [ -n "$HUB" ] && [ -n "$TOKEN" ]; then echo "ready=1" >> "$GITHUB_OUTPUT";
+          if [ -n "$LO2TA_DB_URL" ] && [ -n "$LO2TA_WORKER_TOKEN" ]; then echo "ready=1" >> "$GITHUB_OUTPUT";
           else echo "Secrets not configured yet; skipping."; fi
       - if: steps.cfg.outputs.ready == '1'
         uses: actions/checkout@v4
@@ -30,8 +38,14 @@ jobs:
       - if: steps.cfg.outputs.ready == '1'
         run: uv sync --frozen --no-dev
       - if: steps.cfg.outputs.ready == '1'
-        name: Work for up to 8 minutes
-        env:
-          LO2TA_HUB_URL: ${{ secrets.LO2TA_HUB_URL }}
-          LO2TA_WORKER_TOKEN: ${{ secrets.LO2TA_WORKER_TOKEN }}
-        run: uv run lo2ta-worker run --no-browser --max-minutes 8 --idle-sleep 30
+        name: Migrate
+        run: uv run lo2ta-hub migrate
+      - if: steps.cfg.outputs.ready == '1'
+        name: Tick
+        run: uv run lo2ta-hub tick
+      - if: steps.cfg.outputs.ready == '1'
+        name: Work for up to 4 minutes
+        run: uv run lo2ta-worker run --no-browser --max-minutes 4 --idle-sleep 30
+      - if: steps.cfg.outputs.ready == '1'
+        name: Send what the work produced
+        run: uv run lo2ta-hub tick

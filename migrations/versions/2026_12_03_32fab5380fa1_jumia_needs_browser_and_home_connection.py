@@ -22,13 +22,13 @@ def upgrade() -> None:
     """Jumia now needs a real browser from a home connection (owner decision 2026-12-03).
     Idempotent: only touches the jumia site row if it exists."""
     op.execute(
-        "UPDATE sites SET needs_browser = 1, needs_residential_ip = 1 "
+        "UPDATE sites SET needs_browser = TRUE, needs_residential_ip = TRUE "
         "WHERE adapter = 'jumia'"
     )
 
 
 def downgrade() -> None:
     op.execute(
-        "UPDATE sites SET needs_browser = 0, needs_residential_ip = 0 "
+        "UPDATE sites SET needs_browser = FALSE, needs_residential_ip = FALSE "
         "WHERE adapter = 'jumia'"
     )

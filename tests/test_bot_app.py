@@ -12,5 +12,6 @@ def test_application_registers_handlers(migrated_engine):
     from lo2ta.core.db import make_session_factory
 
     app = build_application("123456:TEST-token", make_session_factory(migrated_engine))
-    assert sum(len(h) for h in app.handlers.values()) >= 12
+    assert sum(len(h) for h in app.handlers.values()) == 2  # text + callbacks -> logic.dispatch
     assert app.job_queue.get_jobs_by_name("outbox")
+    assert app.job_queue.get_jobs_by_name("heartbeat")

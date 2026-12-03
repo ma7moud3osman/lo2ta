@@ -11,15 +11,24 @@ daily digest — all through a Telegram bot, 100% free to run.
 ## How it works
 
 ```
-             ┌──────────────── hub (Oracle Always Free VM, or the Mac) ────────────────┐
- Telegram ⇄  │  bot · scheduler · deal discovery · digest · dashboard · SQLite         │
-             │  worker API  (/tasks/lease, /tasks/{id}/result)                          │
-             └───────▲────────────────────▲─────────────────────────▲─────────────────┘
-                     │ pull tasks          │                         │
-             hub-side worker        Mac worker (launchd)      GitHub Actions worker
-             (no browser)           home IP + Google Chrome    (every 4 h, 8 min)
+                 ┌──────────── Supabase Postgres (free) ────────────┐
+                 │ products · prices · watches · task queue · outbox│
+                 └──────▲─────────────────────────────────▲─────────┘
+                        │                                 │
+   Mac (while awake, launchd)                     GitHub Actions (every 3 h)
+   · Telegram bot: instant replies                · migrate · jobs · digest
+   · scheduler · dashboard                        · answers Telegram + sends alerts
+   · worker: home IP + Google Chrome                only when the Mac bot is offline
+     (Amazon, noon, Jumia)                         · worker without a browser
 ```
 
+- There is no server to keep running: the shared database is the hub. Workers lease tasks
+  straight from it; chat state, job times and the outbox live in it too, so the Mac and
+  GitHub take turns without losing anything.
+- The Mac bot writes a heartbeat every minute. GitHub answers Telegram only when that
+  heartbeat is older than 5 minutes, so the two never poll Telegram at the same time.
+- When the Mac sleeps, replies wait up to 3 hours and stores that need the home connection
+  are retried from GitHub after 3 hours (they may be blocked there).
 - Each store adapter declares what it needs (`needs_residential_ip`, `needs_browser`); the hub
   only gives a task to a worker that qualifies, falls back to cloud workers after a delay, and
   retries failures on another worker.
@@ -32,7 +41,18 @@ daily digest — all through a Telegram bot, 100% free to run.
 - **Alerts:** target reached / new lowest price (personal, instant); لقطة (shared, instant,
   first-party or trusted sellers only); everything else in the 20:00 digest.
 
-## Setup (local, on the Mac)
+## Setup
+
+### 1. Database (Supabase, free, no card)
+
+1. Sign in at supabase.com with GitHub and create a project (free plan, region close to
+   Egypt, e.g. Frankfurt). Keep the database password.
+2. Project Settings → Database → Connection string → **Session pooler** → copy the URI,
+   put the password in it, and paste it into `.env` as `LO2TA_DB_URL`.
+
+The free plan pauses a project after a week with no activity; the GitHub job keeps it active.
+
+### 2. The Mac
 
 ```bash
 brew install uv
@@ -45,42 +65,57 @@ uv run lo2ta-hub add-worker mac --cap residential --cap browser   # prints the t
 
 Put in `.env`:
 
+- `LO2TA_DB_URL` — the Supabase URI from step 1.
 - `LO2TA_TELEGRAM_TOKEN` — from @BotFather (free).
 - `LO2TA_ADMIN_TELEGRAM_ID` — your numeric Telegram id (e.g. from @userinfobot).
 - `LO2TA_WORKER_TOKEN` — the token printed by `add-worker`.
 - `LO2TA_SECRET` — any long random string.
 
-Run the hub and the worker (two terminals, or install the launchd agent):
+Run the bot and the worker whenever the Mac is awake (launchd keeps them running):
 
 ```bash
-uv run lo2ta-hub serve
-uv run --extra browser lo2ta-worker run
+cp deploy/com.lo2ta.hub.plist deploy/com.lo2ta.worker.plist ~/Library/LaunchAgents/
+launchctl load ~/Library/LaunchAgents/com.lo2ta.hub.plist
+launchctl load ~/Library/LaunchAgents/com.lo2ta.worker.plist
 ```
+
+(or in two terminals: `uv run lo2ta-hub serve` and `uv run --extra browser lo2ta-worker run`).
 
 Then send `/start` to the bot. Admin commands: `/adduser <id>`, `/removeuser <id>`, `/users`,
 `/zone <governorate>`, `/trust <domain> <seller>`, `/status`. Everyone: `/list`, `/settings`,
 `/dashboard`, `/help`, a product link, or a product name.
 
-## Hosting the hub for free (Oracle Always Free)
+### 3. GitHub Actions
 
-1. Create an Oracle Cloud account (needs a card for verification only) and an Ampere A1 VM
-   (Ubuntu). Open ports 80 and 443.
-2. Point a free DuckDNS name at the VM; put it in `LO2TA_DOMAIN` and
-   `LO2TA_PUBLIC_URL=https://<name>.duckdns.org`.
-3. `docker compose -f deploy/docker-compose.yml up -d --build` (hub, cloud worker, SearXNG,
-   Caddy with automatic HTTPS). Register the cloud worker:
-   `docker compose -f deploy/docker-compose.yml exec hub lo2ta-hub add-worker hub-vm` and put
-   its token in `LO2TA_HUB_WORKER_TOKEN`.
-4. On the Mac set `LO2TA_HUB_URL=https://<name>.duckdns.org` and install the worker agent:
-   `cp deploy/com.lo2ta.worker.plist ~/Library/LaunchAgents/ && launchctl load ~/Library/LaunchAgents/com.lo2ta.worker.plist`.
-5. GitHub Actions worker: `lo2ta-hub add-worker github`, then add repository secrets
-   `LO2TA_HUB_URL` and `LO2TA_WORKER_TOKEN` (`.github/workflows/worker.yml`).
+```bash
+uv run lo2ta-hub add-worker github        # no caps: no browser, not the home connection
+```
+
+Add repository secrets (Settings → Secrets and variables → Actions, or `gh secret set NAME`):
+`LO2TA_DB_URL`, `LO2TA_WORKER_TOKEN` (the `github` worker's token), `LO2TA_TELEGRAM_TOKEN`,
+`LO2TA_ADMIN_TELEGRAM_ID`, `LO2TA_SECRET`. The workflow (`.github/workflows/worker.yml`)
+skips itself until the secrets exist, then runs every 3 hours (~1,700 of the 2,000 free
+minutes a month for a private repo).
+
+### Dashboard
+
+`/dashboard` links point at `LO2TA_PUBLIC_URL` and are served by `lo2ta-hub serve` on the
+Mac, so they open while the Mac is awake — e.g. `http://<mac-name>.local:8000` from a phone
+on the home Wi-Fi.
+
+### Optional: an always-on server
+
+`deploy/docker-compose.yml` runs the hub API, a worker, SearXNG (store discovery) and Caddy
+on any Linux machine you have. Workers then set `LO2TA_HUB_URL` to it instead of using the
+database directly. Not needed for the setup above.
 
 ## Development
 
 ```bash
 uv run pytest -q
 uv run ruff check
+# the same tests against Postgres (a server URL; each test gets a fresh database):
+LO2TA_TEST_PG_URL=postgresql://user@localhost:5432/postgres uv run pytest -q
 ```
 
 Store parsers are tested on saved, gzipped pages in `tests/fixtures/`; refresh a fixture when a

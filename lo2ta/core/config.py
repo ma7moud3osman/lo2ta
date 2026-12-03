@@ -8,7 +8,16 @@ DEFAULT_DB_URL = f"sqlite:///{PROJECT_ROOT / 'data' / 'lo2ta.db'}"
 
 
 def db_url() -> str:
-    return os.environ.get("LO2TA_DB_URL", DEFAULT_DB_URL)
+    return normalize_db_url(os.environ.get("LO2TA_DB_URL") or DEFAULT_DB_URL)
+
+
+def normalize_db_url(url: str) -> str:
+    """Accept Supabase/Postgres URLs as copied from the dashboard (postgres:// or postgresql://)
+    and use the psycopg 3 driver."""
+    for prefix in ("postgres://", "postgresql://"):
+        if url.startswith(prefix):
+            return "postgresql+psycopg://" + url[len(prefix) :]
+    return url
 
 
 def load_env(path: Path | None = None) -> None:

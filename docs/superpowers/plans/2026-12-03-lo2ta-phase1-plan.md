@@ -1,5 +1,7 @@
 # Lo2ta — Phase 1 Implementation Plan (Core loop)
 
+> **Hosting update (2026-12-03):** Oracle rejected the card. Hosting is now Supabase + the Mac + GitHub Actions; see spec §7.1. The Oracle, Docker and DuckDNS notes below are kept as history and are optional.
+
 Spec: `docs/superpowers/specs/2026-12-03-lo2ta-design.md` (approved 2026-12-03).
 
 **Phase 1 goal** (spec §8.1):

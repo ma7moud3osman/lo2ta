@@ -91,7 +91,21 @@ def cmd_serve(args) -> None:
     serve(host=args.host, port=args.port, with_bot=not args.no_bot)
 
 
+def cmd_tick(_args) -> None:
+    import logging
+
+    from lo2ta.core.config import load_env
+    from lo2ta.hub.tick import tick
+
+    load_env()
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    print(json.dumps(tick(make_session_factory(make_engine()))))
+
+
 def main(argv: list[str] | None = None) -> None:
+    from lo2ta.core.config import load_env
+
+    load_env()  # so every command (migrate included) uses LO2TA_DB_URL from .env
     p = argparse.ArgumentParser(prog="lo2ta-hub")
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("migrate", help="apply database migrations").set_defaults(fn=cmd_migrate)
@@ -124,6 +138,10 @@ def main(argv: list[str] | None = None) -> None:
     sv.add_argument("--port", type=int, default=8000)
     sv.add_argument("--no-bot", action="store_true")
     sv.set_defaults(fn=cmd_serve)
+
+    sub.add_parser(
+        "tick", help="run due jobs; answer Telegram and send alerts if the Mac bot is offline"
+    ).set_defaults(fn=cmd_tick)
 
     args = p.parse_args(argv)
     args.fn(args)

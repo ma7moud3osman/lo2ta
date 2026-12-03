@@ -8,6 +8,7 @@ dependencies = [
     "alembic>=1.14",
     "fastapi>=0.115",
     "httpx>=0.28",
+    "psycopg[binary]>=3.2",
     "python-telegram-bot[job-queue]>=21.6",
     "selectolax>=0.3",
     "sqlalchemy>=2.0",

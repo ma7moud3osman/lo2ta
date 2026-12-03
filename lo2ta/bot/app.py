@@ -12,7 +12,6 @@ from telegram.error import BadRequest, Forbidden, RetryAfter, TelegramError, Tim
 from telegram.ext import (
     Application,
     CallbackQueryHandler,
-    CommandHandler,
     ContextTypes,
     MessageHandler,
     filters,
@@ -22,7 +21,6 @@ from lo2ta.bot import logic
 from lo2ta.core.models import Outbox
 
 log = logging.getLogger("lo2ta.bot")
-ADMIN_COMMANDS = ("adduser", "removeuser", "users", "zone", "trust", "status")
 OUTBOX_BATCH = 20
 MAX_SEND_ATTEMPTS = 5
 
@@ -61,70 +59,44 @@ def build_application(
 ) -> Application:
     app = Application.builder().token(token).build()
 
-    def with_user(fn):
-        async def handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
-            tg = update.effective_user
-            if tg is None:
-                return
+    async def on_update(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+        tg = update.effective_user
+        if tg is None or update.effective_chat is None:
+            return
+        cq = update.callback_query
+        text = None if cq else (update.effective_message.text if update.effective_message else None)
+        if cq is None and not text:
+            return
+        with session_factory() as session:
+            replies = logic.dispatch(
+                session,
+                tg.id,
+                tg.full_name,
+                clock(),
+                text=text,
+                callback_data=cq.data if cq else None,
+            )
+            session.commit()
+        if cq is not None:
+            await cq.answer()
+        for reply in replies:
+            await send(context.bot, update.effective_chat.id, reply)
+
+    # Commands and plain text go through one dispatcher (shared with the GitHub tick).
+    app.add_handler(MessageHandler(filters.TEXT, on_update))
+    app.add_handler(CallbackQueryHandler(on_update))
+
+    async def heartbeat(context: ContextTypes.DEFAULT_TYPE) -> None:
+        from lo2ta.bot.send import beat
+
+        try:
             with session_factory() as session:
-                user = logic.get_user(session, tg.id, tg.full_name)
-                if user is None:
-                    replies = logic.start(session, tg.id, tg.full_name)
-                else:
-                    state = logic.State(context.user_data)
-                    replies = fn(session, user, update, context, state)
+                beat(session, clock())
                 session.commit()
-            if update.callback_query is not None:
-                await update.callback_query.answer()
-            for reply in replies:
-                await send(context.bot, update.effective_chat.id, reply)
+        except Exception:
+            log.exception("heartbeat failed")
 
-        return handler
-
-    app.add_handler(
-        CommandHandler(
-            "start", with_user(lambda s, u, up, c, st: logic.start(s, u.telegram_id, ""))
-        )
-    )
-    app.add_handler(CommandHandler("help", with_user(lambda s, u, up, c, st: logic.help_(u))))
-    app.add_handler(
-        CommandHandler("list", with_user(lambda s, u, up, c, st: logic.watchlist(s, u, clock())))
-    )
-    app.add_handler(
-        CommandHandler("settings", with_user(lambda s, u, up, c, st: logic.settings(u)))
-    )
-    app.add_handler(
-        CommandHandler(
-            "dashboard",
-            with_user(lambda s, u, up, c, st: _dashboard(s, u, clock())),
-        )
-    )
-    for cmd in ADMIN_COMMANDS:
-        app.add_handler(
-            CommandHandler(
-                cmd,
-                with_user(
-                    lambda s, u, up, c, st, cmd=cmd: logic.admin_command(s, u, cmd, list(c.args))
-                ),
-            )
-        )
-    app.add_handler(
-        CallbackQueryHandler(
-            with_user(
-                lambda s, u, up, c, st: logic.callback(s, u, up.callback_query.data, st, clock())
-            )
-        )
-    )
-    app.add_handler(
-        MessageHandler(
-            filters.TEXT & ~filters.COMMAND,
-            with_user(
-                lambda s, u, up, c, st: logic.text_message(
-                    s, u, up.effective_message.text, st, clock()
-                )
-            ),
-        )
-    )
+    app.job_queue.run_repeating(heartbeat, interval=60, first=0, name="heartbeat")
 
     async def drain_outbox(context: ContextTypes.DEFAULT_TYPE) -> None:
         with session_factory() as session:
@@ -159,9 +131,3 @@ def build_application(
 
     app.job_queue.run_repeating(drain_outbox, interval=5, first=5, name="outbox")
     return app
-
-
-def _dashboard(session: Session, user, now: datetime) -> list[logic.Reply]:
-    from lo2ta.hub.dashboard import dashboard_link_reply
-
-    return dashboard_link_reply(session, user, now)

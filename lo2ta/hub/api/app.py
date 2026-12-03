@@ -6,17 +6,13 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
+from fastapi import Depends, FastAPI, Header, HTTPException, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
-from lo2ta.core.models import PriceObservation, Site, Task, TaskStatus, Worker
+from lo2ta.core.models import Task, Worker
 from lo2ta.core.schemas import LeaseRequest, ResultIn, TaskOut
-from lo2ta.hub.ingest import ingest_offers
-from lo2ta.hub.leasing.service import finish_task, lease_task
-from lo2ta.hub.settings_store import get_setting
-
-IngestHook = Callable[[Session, Task, list[PriceObservation], datetime], None]
+from lo2ta.hub.service import IngestHook, NotLeasedError, lease_for, report
 
 
 def hash_token(token: str) -> str:
@@ -62,42 +58,20 @@ def create_app(
         return {"ok": True}
 
     @app.post("/tasks/lease", response_model=TaskOut | None)
-    def lease(body: LeaseRequest, session: SessionDep, worker: WorkerDep, request: Request):
-        now = clock()
-        task = lease_task(session, worker, now, body.adapters)
-        if task is None:
-            session.commit()
-            return Response(status_code=204)
-        site = session.get(Site, task.site_id)
-        out = TaskOut(
-            id=task.id,
-            kind=task.kind.value,
-            site_domain=site.domain,
-            adapter=site.adapter,
-            url=task.url,
-            payload=task.payload or {},
-            delivery_zone=get_setting(session, "delivery_zone"),
-            min_request_interval_s=site.min_request_interval_s,
-            lease_expires_at=task.lease_expires_at,
-        )
+    def lease(body: LeaseRequest, session: SessionDep, worker: WorkerDep):
+        out = lease_for(session, worker, clock(), body.adapters)
         session.commit()
-        return out
+        return Response(status_code=204) if out is None else out
 
     @app.post("/tasks/{task_id}/result", status_code=204)
     def result(task_id: int, body: ResultIn, session: SessionDep, worker: WorkerDep):
-        now = clock()
-        task = session.get(Task, task_id)
-        if task is None:
-            raise HTTPException(404, "unknown task")
-        if task.status != TaskStatus.LEASED or task.lease_worker_id != worker.id:
+        try:
+            report(session, worker, task_id, body, clock(), app.state.ingest_hooks)
+        except NotLeasedError:
             session.commit()
-            raise HTTPException(409, "task is not leased to this worker")
-        observations = []
-        if body.outcome == "ok":
-            observations = ingest_offers(session, task, body.offers, worker.id, now)
-        finish_task(session, task, worker, body.outcome, body.error, now)
-        for hook in app.state.ingest_hooks:
-            hook(session, task, observations, now)
+            if session.get(Task, task_id) is None:
+                raise HTTPException(404, "unknown task") from None
+            raise HTTPException(409, "task is not leased to this worker") from None
         session.commit()
         return Response(status_code=204)
 

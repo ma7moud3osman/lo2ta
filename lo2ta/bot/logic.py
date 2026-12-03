@@ -47,7 +47,7 @@ class Reply:
 
 @dataclass
 class State:
-    """Per-chat conversation state (kept by the Telegram library's user_data)."""
+    """Per-chat conversation state, stored in the settings table (see `dispatch`)."""
 
     data: dict = field(default_factory=dict)
 
@@ -180,10 +180,14 @@ def _awaiting_target(state: State, now: datetime) -> int | None:
     if watch_id is None:
         return None
     if since is None or now - datetime.fromisoformat(since) > AWAIT_TARGET_FOR:
-        state.data.pop("awaiting_target", None)
-        state.data.pop("awaiting_since", None)
+        _clear_target(state)
         return None
     return watch_id
+
+
+def _clear_target(state: State) -> None:
+    state.data.pop("awaiting_target", None)
+    state.data.pop("awaiting_since", None)
 
 
 def text_message(
@@ -196,7 +200,7 @@ def text_message(
         if price is None:
             return [Reply(t("invalid_price", lang))]
         watch = session.get(Watch, watch_id)
-        state.data.pop("awaiting_target", None)
+        _clear_target(state)
         if watch is None or watch.user_id != user.id:
             return []
         watch.target_price_piasters = price
@@ -204,7 +208,7 @@ def text_message(
         return [Reply(t("target_set", lang, price=fmt_price(price, lang)))]
     m = URL_RE.search(text)
     if m:
-        state.data.pop("awaiting_target", None)
+        _clear_target(state)
         return add_link(session, user, m.group(0).rstrip(").,"), now)
     query = " ".join(text.split())
     if len(query) >= 3:
@@ -242,7 +246,7 @@ def watch(
 
 def no_target(session: Session, user: User, watch_id: int, state: State) -> list[Reply]:
     w = session.get(Watch, watch_id)
-    state.data.pop("awaiting_target", None)
+    _clear_target(state)
     if w is None or w.user_id != user.id:
         return []
     w.target_price_piasters = None
@@ -489,3 +493,59 @@ __all__ = [
     "text_message",
     "watchlist",
 ]
+
+
+# --- one entry point for every update (used by the live bot and by the GitHub tick) ---------
+
+ADMIN_COMMANDS = ("adduser", "removeuser", "users", "zone", "trust", "status")
+
+
+def load_state(session: Session, telegram_id: int) -> State:
+    from lo2ta.hub.settings_store import get_setting
+
+    return State(dict(get_setting(session, f"chat_state:{telegram_id}") or {}))
+
+
+def save_state(session: Session, telegram_id: int, state: State) -> None:
+    set_setting(session, f"chat_state:{telegram_id}", state.data or None)
+
+
+def dispatch(
+    session: Session,
+    telegram_id: int,
+    name: str,
+    now: datetime,
+    text: str | None = None,
+    callback_data: str | None = None,
+) -> list[Reply]:
+    """Route one Telegram update. Conversation state lives in the database so the Mac bot and
+    the GitHub tick can take turns answering the same chat."""
+    user = get_user(session, telegram_id, name)
+    if user is None:
+        return start(session, telegram_id, name)
+    state = load_state(session, telegram_id)
+    try:
+        if callback_data is not None:
+            return callback(session, user, callback_data, state, now)
+        text = (text or "").strip()
+        if text.startswith("/"):
+            cmd, *args = text[1:].split()
+            cmd = cmd.split("@")[0].lower()
+            if cmd == "start":
+                return start(session, telegram_id, name)
+            if cmd == "help":
+                return help_(user)
+            if cmd == "list":
+                return watchlist(session, user, now)
+            if cmd == "settings":
+                return settings(user)
+            if cmd == "dashboard":
+                from lo2ta.hub.dashboard import dashboard_link_reply
+
+                return dashboard_link_reply(session, user, now)
+            if cmd in ADMIN_COMMANDS:
+                return admin_command(session, user, cmd, args)
+            return help_(user)
+        return text_message(session, user, text, state, now)
+    finally:
+        save_state(session, telegram_id, state)
