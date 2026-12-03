@@ -103,15 +103,36 @@ def start_cross_search(
     return _create(session, query, chat_id, product.id, now)
 
 
+def _tokens(text: str) -> set[str]:
+    text = re.sub(r"(\d+)\s+(gb|tb|g|kg|ml|l)\b", r"\1\2", text.lower())
+    return {w for w in re.split(r"[^\w+]+", text) if w}
+
+
+ACCESSORY_WORDS = {
+    "case",
+    "cover",
+    "protector",
+    "charger",
+    "cable",
+    "holder",
+    "wallet",
+    "جراب",
+    "اسكرينة",
+    "شاحن",
+}
+
+
 def _relevant(query: str, title: str) -> bool:
-    """All query words (≥2 chars) appear in the title; accessories filtered out."""
-    words = [w for w in re.split(r"\W+", query.lower()) if len(w) >= 2]
-    low = title.lower()
-    if any(
-        a in low for a in ("case", "cover", "screen protector", "جراب", "اسكرينة", "charger")
-    ) and not any(a in query.lower() for a in ("case", "cover", "charger", "جراب")):
+    """Every query word appears as a word in the title (so "16" never matches "160"), and
+    accessories are dropped unless the query asks for one."""
+    q, words = _tokens(query), _tokens(title)
+    if words & ACCESSORY_WORDS and not q & ACCESSORY_WORDS:
         return False
-    return all(w in low for w in words)
+    if not q <= words:
+        return False
+    # "iPhone 17 Pro" must not return "iPhone 17 Pro Max": compare model families when known.
+    qm, tm = extract_identity(query).model, extract_identity(title).model
+    return not (qm and tm and qm != tm)
 
 
 def search_hook(

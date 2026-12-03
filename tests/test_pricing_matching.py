@@ -103,3 +103,14 @@ def test_cross_store_query_is_readable():
     p = Product(title="")
     apply_identity(p, extract_identity(title), title, None)
     assert cross_store_query(p) == "samsung galaxy a56 5g 256gb"
+
+
+def test_search_relevance():
+    from lo2ta.hub.search import _relevant
+
+    q = "iPhone 17 Pro 256GB"
+    assert _relevant(q, "Apple iPhone 17 Pro 256 GB Cosmic Orange 5G - Middle East Version")
+    assert not _relevant(q, "Apple iPhone 17 Pro Max 1TB")
+    assert not _relevant(q, "Apple iPhone 17 Pro Max (256 GB) - Silver")
+    assert not _relevant(q, "Spigen case for iPhone 17 Pro 256GB")
+    assert not _relevant("iphone 16", "Apple iPhone 160 Pro")
