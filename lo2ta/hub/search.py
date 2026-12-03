@@ -238,3 +238,28 @@ def link_followup(session: Session, product: Product, chat_id: int | None, now: 
             category_of(None, listing.title),
         )
     start_cross_search(session, product, chat_id, now)
+
+
+SEARCH_TIMEOUT = timedelta(minutes=20)
+
+
+def finalize_stale_searches(session: Session, now: datetime) -> int:
+    """Answer searches whose store tasks are all finished, or that waited too long (a lease that
+    expired never reaches the search hook)."""
+    done = 0
+    for search in session.scalars(select(Search).where(Search.completed_at.is_(None))):
+        open_tasks = [
+            task
+            for task in session.scalars(
+                select(Task).where(Task.status.in_([TaskStatus.PENDING, TaskStatus.LEASED]))
+            )
+            if (task.payload or {}).get("search_id") == search.id
+        ]
+        if open_tasks and now - search.created_at < SEARCH_TIMEOUT:
+            continue
+        for task in open_tasks:
+            task.status = TaskStatus.FAILED
+            task.last_error = "search timed out"
+        complete_search(session, search, now)
+        done += 1
+    return done

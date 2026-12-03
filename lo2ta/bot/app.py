@@ -8,7 +8,7 @@ from datetime import UTC, datetime
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
-from telegram.error import BadRequest, Forbidden, RetryAfter, TelegramError
+from telegram.error import BadRequest, Forbidden, RetryAfter, TelegramError, TimedOut
 from telegram.ext import (
     Application,
     CallbackQueryHandler,
@@ -145,6 +145,10 @@ def build_application(
                 except RetryAfter as e:
                     log.warning("telegram rate limit, retry after %s", e.retry_after)
                     break
+                except TimedOut as e:
+                    # Telegram may have delivered it already; resending risks duplicates.
+                    msg.sent_at = clock()
+                    msg.last_error = f"timed out (may be delivered): {e}"
                 except Forbidden as e:  # user blocked the bot
                     msg.attempts = MAX_SEND_ATTEMPTS
                     msg.last_error = str(e)

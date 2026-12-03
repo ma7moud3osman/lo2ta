@@ -168,3 +168,11 @@ def test_task_fails_permanently_after_max_attempts(env):
         report(client, "gh", task_id, outcome="failed", error="boom")
     with factory() as s:
         assert s.get(Task, task_id).status == TaskStatus.FAILED
+
+
+def test_browser_tasks_do_not_starve_other_workers(env):
+    client, factory, clock = env
+    for i in range(250):
+        add_task(factory, "noon.com", f"https://noon.com/p/{i}", clock, priority=5)
+    jumia = add_task(factory, "jumia.com.eg", "https://jumia.com.eg/x.html", clock)
+    assert lease(client, "gh").json()["id"] == jumia

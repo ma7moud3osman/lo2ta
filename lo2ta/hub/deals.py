@@ -96,13 +96,25 @@ def _cheapest_other(
 
 
 def evaluate(
-    session: Session, listing: Listing, obs: PriceObservation, category: str | None, now: datetime
+    session: Session,
+    listing: Listing,
+    obs: PriceObservation,
+    category: str | None,
+    now: datetime,
+    history_from: Listing | None = None,
 ) -> DealEvent | None:
-    """Decide whether this observation is a deal, and at which level."""
+    """Decide whether this observation is a deal, and at which level. `history_from` lets a
+    seller-check reading be judged with the history of the listing-page reading that triggered
+    it (same store page; the seller was unknown then)."""
     if obs.stock == StockStatus.OUT_OF_STOCK:
         return None
     price = effective_price(obs)
     earlier = history(session, listing.id, before=obs.observed_at)
+    if history_from is not None and history_from.id != listing.id:
+        earlier = sorted(
+            earlier + history(session, history_from.id, before=obs.observed_at),
+            key=lambda o: o.observed_at,
+        )
     other = _cheapest_other(session, listing, now)
     h = honesty(obs, earlier, now, cheapest_other=other[0] if other else None)
     prev_low = lowest(earlier)
@@ -114,7 +126,7 @@ def evaluate(
 
     level, details = None, {}
     if h.score is not None and h.discount_pct is not None:
-        if h.discount_pct >= PRICE_ERROR:
+        if h.discount_pct >= PRICE_ERROR and h.verdict != "fake":
             level, details = DealLevel.INSTANT, {"kind": "price_error"}
         elif h.discount_pct >= INSTANT_BELOW_REFERENCE and h.score >= INSTANT_MIN_HONESTY:
             level, details = DealLevel.INSTANT, {"kind": "below_reference"}
@@ -171,11 +183,17 @@ def deal_hook(
     category = payload.get("deal_category") or payload.get("deal_check")
     if not category or task.status != TaskStatus.DONE:
         return
+    origin_id = payload.get("origin_listing_id")
+    origin = session.get(Listing, origin_id) if origin_id else None
     for obs in observations:
         listing = session.get(Listing, obs.listing_id)
         if listing.product_id is None:
-            attach_listing(session, listing, category_hint=category)
-        event = evaluate(session, listing, obs, category, now)
+            if origin is not None and origin.product_id:
+                listing.product_id = origin.product_id
+                listing.match_status = origin.match_status
+            else:
+                attach_listing(session, listing, category_hint=category)
+        event = evaluate(session, listing, obs, category, now, history_from=origin)
         if event is None:
             continue
         if event.level == DealLevel.DIGEST:
@@ -189,21 +207,27 @@ def deal_hook(
                     listing.site_id,
                     listing.url,
                     now,
-                    payload={"deal_check": category, "product_id": listing.product_id},
+                    payload={"deal_check": category, "origin_listing_id": listing.id},
                     priority=SELLER_CHECK_PRIORITY,
                 )
             else:
                 event.level = DealLevel.DIGEST  # third-party sellers never get shared alerts
             continue
-        if event.details.get("kind") == "below_others" and listing.match_status == MatchStatus.AUTO:
+        if event.details.get("kind") == "below_others":
             other = session.get(Listing, event.details["other_listing_id"])
-            if other is not None and other.match_status == MatchStatus.AUTO:
+            # Any machine-made link between the two listings needs the admin first (§7.12).
+            if MatchStatus.AUTO in (listing.match_status, other.match_status if other else None):
                 event.level = DealLevel.HELD
                 from lo2ta.hub.matching import ask_match
 
-                ask_match(session, listing, listing.product, None)
+                unconfirmed = listing if listing.match_status == MatchStatus.AUTO else other
+                ask_match(session, unconfirmed, listing.product, None)
                 continue
         send_instant(session, event, now)
+
+
+def score_verdict(score: int) -> str:
+    return "real" if score >= 70 else "doubtful" if score >= 40 else "fake"
 
 
 def _reason(event: DealEvent, lang: str, session: Session) -> str:
@@ -245,9 +269,7 @@ def send_instant(session: Session, event: DealEvent, now: datetime) -> int:
                 "honesty_line",
                 lang,
                 score=event.honesty_score,
-                verdict=t(
-                    "verdict_real" if event.honesty_score >= 70 else "verdict_doubtful", lang
-                ),
+                verdict=t(f"verdict_{score_verdict(event.honesty_score)}", lang),
             )
             if event.honesty_score is not None
             else t("honesty_line", lang, score="—", verdict=t("verdict_no_history", lang))
@@ -305,7 +327,7 @@ def send_daily_digest(session: Session, now: datetime) -> int:
         .where(
             DealEvent.created_at >= since,
             DealEvent.digested_at.is_(None),
-            DealEvent.level.in_([DealLevel.DIGEST, DealLevel.HELD]),
+            DealEvent.level == DealLevel.DIGEST,
         )
         .order_by(DealEvent.discount_pct.desc().nulls_last())
     ).all()

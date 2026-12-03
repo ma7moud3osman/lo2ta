@@ -13,6 +13,12 @@ from lo2ta.hub.settings_store import get_setting, set_setting
 CAIRO = ZoneInfo("Africa/Cairo")
 
 
+def _finalize_searches(session: Session, now: datetime) -> None:
+    from lo2ta.hub.search import finalize_stale_searches
+
+    finalize_stale_searches(session, now)
+
+
 def _deal_scan(session: Session, now: datetime) -> None:
     from lo2ta.hub.deals import schedule_deal_scans
 
@@ -34,6 +40,7 @@ def _discovery(session: Session, now: datetime) -> None:
 # name -> (interval, function). The digest is time-of-day based, handled separately.
 JOBS: dict[str, tuple[timedelta, Callable[[Session, datetime], object]]] = {
     "schedule_watched": (timedelta(minutes=5), schedule_watched),
+    "finalize_searches": (timedelta(minutes=2), _finalize_searches),
     "deal_scan": (timedelta(hours=6), _deal_scan),
     "discovery": (timedelta(hours=24), _discovery),
     "cleanup": (timedelta(hours=24), cleanup),

@@ -541,14 +541,37 @@ def record_match_answer(session: Session, user: User, listing_id: int, same: boo
 
         release_held(session, listing, now)
     else:
-        listing.product_id = None
-        listing.match_status = MatchStatus.CONFIRMED
-        session.flush()
-        attach_listing(session, listing)
+        product = listing.product
+        # Deals computed against the wrong product are not deals: drop the held ones.
         for ev in session.scalars(
             select(DealEvent).where(
-                DealEvent.listing_id == listing.id, DealEvent.level == DealLevel.HELD
+                DealEvent.level == DealLevel.HELD,
+                DealEvent.listing_id.in_([lst.id for lst in product.listings]),
             )
         ):
-            ev.level = DealLevel.DIGEST
+            session.delete(ev)
+        # Rematch this listing and every waiting listing of the same variant (they were never
+        # asked about separately, see ask_match).
+        same_variant = [
+            other
+            for other in list(product.listings)
+            if other.id != listing.id
+            and other.match_status == MatchStatus.UNCERTAIN
+            and _same_variant(other, listing)
+        ]
+        for lst in [listing, *same_variant]:
+            if lst is not listing and _feedback(session, lst.id, product_id) is None:
+                session.add(
+                    MatchFeedback(
+                        listing_id=lst.id,
+                        product_id=product_id,
+                        same=False,
+                        user_id=user.id,
+                        created_at=now,
+                    )
+                )
+            lst.product_id = None
+            lst.match_status = MatchStatus.CONFIRMED
+            session.flush()
+            attach_listing(session, lst)
     return [Reply(t("match_saved", user.language))]

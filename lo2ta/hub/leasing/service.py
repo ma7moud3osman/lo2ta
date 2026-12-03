@@ -11,7 +11,7 @@ Rules:
 
 from datetime import datetime, timedelta
 
-from sqlalchemy import select, update
+from sqlalchemy import or_, select, update
 from sqlalchemy.orm import Session
 
 from lo2ta.core.models import Site, Task, TaskStatus, Worker
@@ -68,6 +68,14 @@ def lease_task(
     )
     if adapters is not None:
         query = query.where(Site.adapter.in_(adapters))
+    # Filter capabilities in SQL so tasks this worker can never take don't fill the batch.
+    caps = set(worker.capabilities or [])
+    if "browser" not in caps:
+        query = query.where(Site.needs_browser.is_(False))
+    if "residential" not in caps:
+        query = query.where(
+            or_(Site.needs_residential_ip.is_(False), Task.not_before <= now - fallback)
+        )
 
     for task, site in session.execute(query).all():
         if not _eligible(task, site, worker, now, fallback):

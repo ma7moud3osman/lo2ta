@@ -82,7 +82,7 @@ def test_add_link_then_card_then_watch_target(session):
     assert "جارٍ جلب" in reply.text
     task = session.scalars(select(Task)).one()
     assert task.url == url.split("?")[0] and task.priority == 100
-    assert task.payload["reply_chat"] == u.telegram_id
+    assert task.payload["reply_chats"] == [u.telegram_id]
 
     offers = [
         Offer(
@@ -113,8 +113,37 @@ def test_add_link_then_card_then_watch_target(session):
 
 def test_invalid_target_price(session):
     u = f.user(session)
-    state = logic.State({"awaiting_target": 1})
-    assert "سعر صحيح" in logic.text_message(session, u, "abc", state, NOW)[0].text
+    state = logic.State({"awaiting_target": 1, "awaiting_since": NOW.isoformat()})
+    assert "سعر صحيح" in logic.text_message(session, u, "0", state, NOW)[0].text
+
+
+def test_typing_a_product_name_after_watch_prompt_searches(session):
+    u = f.user(session)
+    f.site(session)
+    state = logic.State({"awaiting_target": 1, "awaiting_since": NOW.isoformat()})
+    [r] = logic.text_message(session, u, "iphone 15", state, NOW)
+    assert "جارٍ البحث" in r.text
+    stale = logic.State(
+        {"awaiting_target": 1, "awaiting_since": (NOW - timedelta(hours=1)).isoformat()}
+    )
+    [r] = logic.text_message(session, u, "15000", stale, NOW)
+    assert "جارٍ البحث" in r.text and "awaiting_target" not in stale.data
+
+
+def test_two_users_same_link_both_get_answers(session):
+    a, b = f.user(session, tid=1), f.user(session, tid=2)
+    url = "https://www.jumia.com.eg/galaxy-a16-mpg3850499.html"
+    logic.text_message(session, a, url, logic.State(), NOW)
+    logic.text_message(session, b, url, logic.State(), NOW)
+    task = session.scalars(select(Task)).one()
+    assert task.payload["reply_chats"] == [1, 2]
+    complete(
+        session,
+        task,
+        [Offer(title="Samsung Galaxy A16 128GB", first_party=True, price_piasters=1_000_000)],
+        [task_replies],
+    )
+    assert sorted(m.chat_id for m in outbox(session) if "🛒" in m.text) == [1, 2]
 
 
 def test_admin_commands(session):
@@ -590,3 +619,33 @@ def test_card_shows_one_row_per_store_page(session):
     session.refresh(p)
     [row] = product_rows(session, p, NOW)
     assert row.listing.id == from_page.id
+
+
+def test_ingest_drops_unsafe_urls(session):
+    s = f.site(session)
+    task = Task(site_id=s.id, url="https://www.jumia.com.eg/cat/", not_before=NOW)
+    session.add(task)
+    session.flush()
+    obs = ingest_offers(
+        session,
+        task,
+        [
+            Offer(url="javascript:alert(1)", title="x", price_piasters=100),
+            Offer(url="/p/2.html", title="y", price_piasters=100, image_url="javascript:x"),
+        ],
+        None,
+        NOW,
+    )
+    [lst] = [session.get(Listing, o.listing_id) for o in obs]
+    assert lst.url == "https://www.jumia.com.eg/p/2.html" and lst.image_url is None
+
+
+def test_stale_search_is_answered(session):
+    from lo2ta.hub.search import finalize_stale_searches
+
+    u = f.user(session)
+    f.site(session)
+    logic.text_message(session, u, "Galaxy A56", logic.State(), NOW)
+    assert finalize_stale_searches(session, NOW + timedelta(minutes=5)) == 0
+    assert finalize_stale_searches(session, NOW + timedelta(minutes=25)) == 1
+    assert "لا توجد نتائج" in outbox(session)[-1].text

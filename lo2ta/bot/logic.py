@@ -136,7 +136,7 @@ def add_link(session: Session, user: User, url: str, now: datetime) -> list[Repl
 def request_page(
     session: Session, site_id: int, url: str, product_id: int | None, chat_id: int, now: datetime
 ) -> None:
-    payload = {"reply_chat": chat_id}
+    payload: dict = {"reply_chats": [chat_id]}
     if product_id is not None:
         payload["product_id"] = product_id
     task = enqueue_page(session, site_id, url, now, payload=payload, priority=LINK_PRIORITY)
@@ -149,7 +149,13 @@ def request_page(
                 Task.status.in_([TaskStatus.PENDING, TaskStatus.LEASED]),
             )
         )
-        task.payload = {**(task.payload or {}), **payload, "replied": False}
+        old = task.payload or {}
+        task.payload = {
+            **old,
+            **({"product_id": product_id} if product_id is not None else {}),
+            "reply_chats": list(dict.fromkeys([*(old.get("reply_chats") or []), chat_id])),
+            "replied": False,
+        }
         task.priority = max(task.priority, LINK_PRIORITY)
         if task.status == TaskStatus.PENDING:
             task.not_before = min(task.not_before, now)
@@ -157,13 +163,35 @@ def request_page(
 
 # --- free text ------------------------------------------------------------------------------
 
+# A reply counts as a target price only if it is just a number (optionally with a currency).
+PRICE_ONLY_RE = re.compile(r"^[\d٠-٩][\d٠-٩,٬.٫\s]*(?:ج\.?\s?م\.?|جنيه|egp|le)?$", re.I)
+AWAIT_TARGET_FOR = timedelta(minutes=15)
+
+
+def _await_target(state: State, watch_id: int, now: datetime) -> None:
+    state.data["awaiting_target"] = watch_id
+    state.data["awaiting_since"] = now.isoformat()
+
+
+def _awaiting_target(state: State, now: datetime) -> int | None:
+    """The watch waiting for a target price, if the prompt is recent; otherwise forget it."""
+    watch_id = state.data.get("awaiting_target")
+    since = state.data.get("awaiting_since")
+    if watch_id is None:
+        return None
+    if since is None or now - datetime.fromisoformat(since) > AWAIT_TARGET_FOR:
+        state.data.pop("awaiting_target", None)
+        state.data.pop("awaiting_since", None)
+        return None
+    return watch_id
+
 
 def text_message(
     session: Session, user: User, text: str, state: State, now: datetime
 ) -> list[Reply]:
     lang = user.language
-    watch_id = state.data.get("awaiting_target")
-    if watch_id is not None and not URL_RE.search(text):
+    watch_id = _awaiting_target(state, now)
+    if watch_id is not None and PRICE_ONLY_RE.match(text.strip()):
         price = parse_price(text)
         if price is None:
             return [Reply(t("invalid_price", lang))]
@@ -189,7 +217,9 @@ def text_message(
 # --- watchlist ------------------------------------------------------------------------------
 
 
-def watch(session: Session, user: User, product_id: int, state: State) -> list[Reply]:
+def watch(
+    session: Session, user: User, product_id: int, state: State, now: datetime
+) -> list[Reply]:
     lang = user.language
     w = session.scalar(
         select(Watch).where(Watch.user_id == user.id, Watch.product_id == product_id)
@@ -201,7 +231,7 @@ def watch(session: Session, user: User, product_id: int, state: State) -> list[R
         session.add(w)
         session.flush()
     w.active = True
-    state.data["awaiting_target"] = w.id
+    _await_target(state, w.id, now)
     return [
         Reply(
             t("watch_added", lang),
@@ -219,11 +249,13 @@ def no_target(session: Session, user: User, watch_id: int, state: State) -> list
     return [Reply(t("target_cleared", user.language))]
 
 
-def ask_target(session: Session, user: User, watch_id: int, state: State) -> list[Reply]:
+def ask_target(
+    session: Session, user: User, watch_id: int, state: State, now: datetime
+) -> list[Reply]:
     w = session.get(Watch, watch_id)
     if w is None or w.user_id != user.id:
         return []
-    state.data["awaiting_target"] = w.id
+    _await_target(state, w.id, now)
     return [
         Reply(
             t("ask_target", user.language, title=product_title(w.product)[:200]),
@@ -331,11 +363,11 @@ def toggle(user: User, what: str) -> list[Reply]:
 def callback(session: Session, user: User, data: str, state: State, now: datetime) -> list[Reply]:
     action, _, arg = data.partition(":")
     if action == "watch":
-        return watch(session, user, int(arg), state)
+        return watch(session, user, int(arg), state, now)
     if action == "notarget":
         return no_target(session, user, int(arg), state)
     if action == "target":
-        return ask_target(session, user, int(arg), state)
+        return ask_target(session, user, int(arg), state, now)
     if action == "unwatch":
         return unwatch(session, user, int(arg))
     if action in ("lang", "shared"):

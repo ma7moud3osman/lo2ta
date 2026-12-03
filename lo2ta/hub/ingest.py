@@ -1,6 +1,7 @@
 """Turn worker offers into listings + price observations (spec §7.11)."""
 
 from datetime import datetime
+from urllib.parse import urljoin, urlsplit
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -65,6 +66,15 @@ def trusted_keys(session: Session, site_id: int) -> set[str]:
     )
 
 
+def safe_url(url: str | None, base: str) -> str | None:
+    """Absolute http(s) URL resolved against the page it came from; anything else is dropped
+    (a javascript: link from an unknown store must never reach the dashboard or Telegram)."""
+    if not url:
+        return base
+    absolute = urljoin(base, url.strip())
+    return absolute if urlsplit(absolute).scheme in ("http", "https") else None
+
+
 def ingest_offers(
     session: Session, task: Task, offers: list[Offer], worker_id: int | None, now: datetime
 ) -> list[PriceObservation]:
@@ -73,7 +83,12 @@ def ingest_offers(
     product_id = (task.payload or {}).get("product_id")
     observations: list[PriceObservation] = []
     for offer in offers:
-        listing = get_or_create_listing(session, site, offer.url or task.url, offer, trusted, now)
+        url = safe_url(offer.url, task.url)
+        if url is None:
+            continue
+        if offer.image_url and safe_url(offer.image_url, task.url) is None:
+            offer = offer.model_copy(update={"image_url": None})
+        listing = get_or_create_listing(session, site, url, offer, trusted, now)
         if listing.product_id is None and product_id:
             listing.product_id = product_id
         session.flush()

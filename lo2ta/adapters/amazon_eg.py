@@ -30,7 +30,7 @@ class AmazonEgAdapter(Adapter):
             "https://www.amazon.eg/s?i=electronics&rh=p_n_pct-off-with-tax%3A25-&language=en_AE",
         ],
         "appliances": [
-            "https://www.amazon.eg/s?i=appliances&rh=p_n_pct-off-with-tax%3A25-&language=en_AE",
+            "https://www.amazon.eg/s?i=home&rh=p_n_pct-off-with-tax%3A25-&language=en_AE",
         ],
         "grocery": [
             "https://www.amazon.eg/s?i=grocery&rh=p_n_pct-off-with-tax%3A25-&language=en_AE",

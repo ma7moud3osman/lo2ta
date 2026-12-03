@@ -162,13 +162,11 @@ def watch_alerts(
 def task_replies(
     session: Session, task: Task, observations: list[PriceObservation], now: datetime
 ) -> None:
-    """Answer the user who asked for a product link once its prices arrive (or fail)."""
+    """Answer every user who asked for this product link once its prices arrive (or fail)."""
     payload = dict(task.payload or {})
-    chat_id = payload.get("reply_chat")
-    if not chat_id or payload.get("replied"):
+    chats = list(dict.fromkeys(payload.get("reply_chats") or []))
+    if not chats or payload.get("replied"):
         return
-    user = session.scalar(select(User).where(User.telegram_id == chat_id))
-    lang = (user.language if user else None) or "ar"
     product = session.get(Product, payload["product_id"]) if payload.get("product_id") else None
     if task.status == TaskStatus.DONE and product is None and observations:
         # First fetch of a new link: match it to an existing product or create one.
@@ -179,23 +177,34 @@ def task_replies(
             product = attach_listing(
                 session,
                 listing,
-                ask_chat=chat_id,
+                ask_chat=chats[0],
                 prefer_product_id=product.id if product else None,
             )
         payload["product_id"] = product.id
-    if task.status == TaskStatus.DONE and product is not None:
-        session.refresh(product)
-        text, buttons = render_product_card(session, product, lang, now)
-        photo = next((lst.image_url for lst in product.listings if lst.image_url), None)
-        enqueue(session, chat_id, text, buttons, photo_url=photo)
+    if task.status == TaskStatus.DONE:
+        if product is not None:
+            session.refresh(product)
+        for chat_id in chats:
+            user = session.scalar(select(User).where(User.telegram_id == chat_id))
+            lang = (user.language if user else None) or "ar"
+            if product is not None:
+                text, buttons = render_product_card(session, product, lang, now)
+                photo = next((lst.image_url for lst in product.listings if lst.image_url), None)
+                enqueue(session, chat_id, text, buttons, photo_url=photo)
+            else:
+                enqueue(session, chat_id, t("fetch_failed", lang))
         payload["replied"] = True
-        from lo2ta.hub.search import link_followup
+        if product is not None:
+            from lo2ta.hub.search import link_followup
 
-        link_followup(session, product, chat_id, now)
-    elif task.status == TaskStatus.DONE:
-        enqueue(session, chat_id, t("fetch_failed", lang))
-        payload["replied"] = True
-    elif not payload.get("failed_notice"):
-        enqueue(session, chat_id, t("fetch_failed", lang))
-        payload["failed_notice"] = True
+            link_followup(session, product, chats[0], now)
+    else:
+        notified = set(payload.get("failed_notice_chats") or [])
+        for chat_id in chats:
+            if chat_id in notified:
+                continue
+            user = session.scalar(select(User).where(User.telegram_id == chat_id))
+            enqueue(session, chat_id, t("fetch_failed", (user.language if user else None) or "ar"))
+            notified.add(chat_id)
+        payload["failed_notice_chats"] = sorted(notified)
     task.payload = payload
