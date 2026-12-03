@@ -1,0 +1,187 @@
+"""Alerts raised when new prices arrive (spec §7.5–7.6).
+
+Runs as an ingest hook inside the hub API request, writing messages to the outbox; the bot
+sends them. De-duplication: one alert per listing per price level, again only on a further
+meaningful drop, or after the price went back above the target.
+"""
+
+from datetime import datetime
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from lo2ta.core.i18n import fmt_price, t
+from lo2ta.core.models import (
+    AlertKind,
+    AlertLog,
+    Listing,
+    MatchStatus,
+    PriceObservation,
+    Product,
+    StockStatus,
+    Task,
+    TaskStatus,
+    User,
+    Watch,
+)
+from lo2ta.core.pricing import effective_price, history_days, lowest
+from lo2ta.hub.cards import enqueue, history, render_product_card, seller_note, store_name
+
+MEANINGFUL_DROP = 0.03  # re-alert only when ≥3% below the last alerted price
+ATL_MIN_DAYS = 3  # lowest-ever needs at least this many days of history
+ATL_MIN_DROP = 0.01
+
+
+def _last_alert(session: Session, user_id: int | None, listing_id: int, kind: AlertKind):
+    return session.scalar(
+        select(AlertLog)
+        .where(
+            AlertLog.user_id.is_(user_id) if user_id is None else AlertLog.user_id == user_id,
+            AlertLog.listing_id == listing_id,
+            AlertLog.kind == kind,
+        )
+        .order_by(AlertLog.sent_at.desc())
+        .limit(1)
+    )
+
+
+def _rose_above_since(session: Session, listing_id: int, since: datetime, level: int) -> bool:
+    for obs in session.scalars(
+        select(PriceObservation).where(
+            PriceObservation.listing_id == listing_id, PriceObservation.observed_at > since
+        )
+    ):
+        if effective_price(obs) > level:
+            return True
+    return False
+
+
+def should_alert(
+    session: Session,
+    user_id: int | None,
+    listing_id: int,
+    kind: AlertKind,
+    price: int,
+    reset_level: int | None = None,
+) -> bool:
+    last = _last_alert(session, user_id, listing_id, kind)
+    if last is None:
+        return True
+    if price <= last.price_piasters * (1 - MEANINGFUL_DROP):
+        return True
+    return reset_level is not None and _rose_above_since(
+        session, listing_id, last.sent_at, reset_level
+    )
+
+
+def log_alert(session, user_id, listing_id, kind, price, now) -> None:
+    session.add(
+        AlertLog(
+            user_id=user_id, listing_id=listing_id, kind=kind, price_piasters=price, sent_at=now
+        )
+    )
+
+
+def watch_alerts(
+    session: Session, task: Task, observations: list[PriceObservation], now: datetime
+) -> None:
+    for obs in observations:
+        if obs.stock == StockStatus.OUT_OF_STOCK:
+            continue
+        listing = session.get(Listing, obs.listing_id)
+        if listing.product_id is None or listing.match_status == MatchStatus.UNCERTAIN:
+            continue
+        watches = session.scalars(
+            select(Watch)
+            .join(User)
+            .where(
+                Watch.product_id == listing.product_id,
+                Watch.active.is_(True),
+                User.active.is_(True),
+            )
+        ).all()
+        if not watches:
+            continue
+        product = session.get(Product, listing.product_id)
+        price = effective_price(obs)
+        earlier = history(session, listing.id, before=obs.observed_at)
+        prev_low = lowest(earlier)
+        is_atl = (
+            prev_low is not None
+            and history_days(earlier) >= ATL_MIN_DAYS
+            and price <= effective_price(prev_low) * (1 - ATL_MIN_DROP)
+        )
+        for watch in watches:
+            user = watch.user
+            lang = user.language or "ar"
+            common = dict(
+                title=(product.title or listing.title)[:200],
+                store=store_name(listing),
+                seller_note=seller_note(listing, lang),
+                price=fmt_price(price, lang),
+            )
+            target = watch.target_price_piasters
+            if (
+                target
+                and price <= target
+                and should_alert(
+                    session,
+                    user.id,
+                    listing.id,
+                    AlertKind.TARGET_REACHED,
+                    price,
+                    reset_level=target,
+                )
+            ):
+                enqueue(
+                    session,
+                    user.telegram_id,
+                    t("alert_target", lang, target=fmt_price(target, lang), **common),
+                    [[{"text": t("btn_open", lang), "url": listing.url}]],
+                    photo_url=listing.image_url,
+                )
+                log_alert(session, user.id, listing.id, AlertKind.TARGET_REACHED, price, now)
+            elif is_atl and should_alert(
+                session, user.id, listing.id, AlertKind.ALL_TIME_LOW, price
+            ):
+                enqueue(
+                    session,
+                    user.telegram_id,
+                    t(
+                        "alert_all_time_low",
+                        lang,
+                        prev=fmt_price(effective_price(prev_low), lang),
+                        **common,
+                    ),
+                    [[{"text": t("btn_open", lang), "url": listing.url}]],
+                    photo_url=listing.image_url,
+                )
+                log_alert(session, user.id, listing.id, AlertKind.ALL_TIME_LOW, price, now)
+
+
+def task_replies(
+    session: Session, task: Task, observations: list[PriceObservation], now: datetime
+) -> None:
+    """Answer the user who asked for a product link once its prices arrive (or fail)."""
+    payload = dict(task.payload or {})
+    chat_id = payload.get("reply_chat")
+    if not chat_id or payload.get("replied"):
+        return
+    user = session.scalar(select(User).where(User.telegram_id == chat_id))
+    lang = (user.language if user else None) or "ar"
+    product = session.get(Product, payload["product_id"]) if payload.get("product_id") else None
+    if task.status == TaskStatus.DONE and product is not None:
+        session.refresh(product)
+        if not product.title:
+            product.title = next((lst.title for lst in product.listings if lst.title), "")
+        text, buttons = render_product_card(session, product, lang, now)
+        photo = next((lst.image_url for lst in product.listings if lst.image_url), None)
+        enqueue(session, chat_id, text, buttons, photo_url=photo)
+        payload["replied"] = True
+        from lo2ta.hub.search import link_followup
+
+        link_followup(session, product, chat_id, now)
+    elif not payload.get("failed_notice"):
+        enqueue(session, chat_id, t("fetch_failed", lang))
+        payload["failed_notice"] = True
+    task.payload = payload

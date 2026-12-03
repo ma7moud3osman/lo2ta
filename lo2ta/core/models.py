@@ -119,6 +119,19 @@ class TaskStatus(enum.StrEnum):
 class AlertKind(enum.StrEnum):
     TARGET_REACHED = "target_reached"
     ALL_TIME_LOW = "all_time_low"
+    LO2TA = "lo2ta"  # shared instant deal alert
+
+
+class DealLevel(enum.StrEnum):
+    INSTANT = "instant"  # sent at once to everyone subscribed to the category
+    HELD = "held"  # would be instant, waiting for the admin to confirm a cross-store match
+    DIGEST = "digest"  # goes into the daily digest
+
+
+class CandidateStatus(enum.StrEnum):
+    PENDING = "pending"
+    ADDED = "added"
+    PARKED = "parked"  # generic adapter could not read it; listed for review
 
 
 class User(Base):
@@ -182,6 +195,10 @@ class Product(Base):
     # Grocery unit pricing (spec §7.3): e.g. 500 + "g".
     unit_size: Mapped[int | None] = mapped_column(Integer)
     unit: Mapped[str | None] = mapped_column(String(8))
+    # brand|model|storage|ram — candidates for cross-store matching share it (spec §7.3).
+    match_key: Mapped[str | None] = mapped_column(String(200), index=True)
+    # Last time other stores were searched for this product.
+    cross_checked_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
 
     listings: Mapped[list["Listing"]] = relationship(back_populates="product")
@@ -306,6 +323,98 @@ class Task(Base):
     site: Mapped[Site] = relationship()
 
 
+class Search(Base):
+    """A cross-store search: free-text query from a user, or other stores for one product."""
+
+    __tablename__ = "searches"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    chat_id: Mapped[int | None] = mapped_column(BigInteger)
+    query: Mapped[str] = mapped_column(String(300))
+    # Set when searching other stores for an existing product (add-by-link follow-up).
+    product_id: Mapped[int | None] = mapped_column(ForeignKey("products.id", ondelete="CASCADE"))
+    tasks_total: Mapped[int] = mapped_column(Integer, default=0)
+    tasks_done: Mapped[int] = mapped_column(Integer, default=0)
+    listing_ids: Mapped[list[int]] = mapped_column(JSON, default=list)
+    completed_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+
+
+class MatchFeedback(Base):
+    """A human answer to «same product?» — confirmed aliases and confirmed non-matches."""
+
+    __tablename__ = "match_feedback"
+    __table_args__ = (UniqueConstraint("listing_id", "product_id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    listing_id: Mapped[int] = mapped_column(ForeignKey("listings.id", ondelete="CASCADE"))
+    product_id: Mapped[int] = mapped_column(ForeignKey("products.id", ondelete="CASCADE"))
+    same: Mapped[bool] = mapped_column(Boolean)
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+
+
+class DealEvent(Base):
+    """A real discount found by deal discovery (spec §7.5)."""
+
+    __tablename__ = "deal_events"
+    __table_args__ = (Index("ix_deal_events_level_time", "level", "created_at"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    listing_id: Mapped[int] = mapped_column(ForeignKey("listings.id", ondelete="CASCADE"))
+    category: Mapped[str | None] = mapped_column(String(32))
+    level: Mapped[DealLevel] = mapped_column(_enum(DealLevel))
+    price_piasters: Mapped[int] = mapped_column(Integer)
+    reference_piasters: Mapped[int | None] = mapped_column(Integer)
+    discount_pct: Mapped[int | None] = mapped_column(Integer)
+    honesty_score: Mapped[int | None] = mapped_column(Integer)
+    # e.g. {"kind": "below_reference"|"below_others"|"price_error", "other_listing_id": 3}
+    details: Mapped[dict] = mapped_column(JSON, default=dict)
+    all_time_low: Mapped[bool] = mapped_column(Boolean, default=False)
+    sent_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    digested_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+
+    listing: Mapped[Listing] = relationship()
+
+
+class SiteCandidate(Base):
+    """A store domain found by discovery or a user link, before/after probing (spec §7.2)."""
+
+    __tablename__ = "site_candidates"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    domain: Mapped[str] = mapped_column(String(255), unique=True)
+    example_url: Mapped[str] = mapped_column(String(1000))
+    source: Mapped[str] = mapped_column(String(32))  # "user" | "searxng"
+    status: Mapped[CandidateStatus] = mapped_column(
+        _enum(CandidateStatus), default=CandidateStatus.PENDING
+    )
+    reason: Mapped[str | None] = mapped_column(Text)
+    reported_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+    checked_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+
+
+class Outbox(Base):
+    """Telegram messages waiting to be sent. Persisted so restarts never lose an alert."""
+
+    __tablename__ = "outbox"
+    __table_args__ = (Index("ix_outbox_pending", "sent_at", "id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    chat_id: Mapped[int] = mapped_column(BigInteger)
+    text: Mapped[str] = mapped_column(Text)
+    # Inline keyboard: [[{"text": ..., "data": ...}], ...]
+    buttons: Mapped[list | None] = mapped_column(JSON)
+    # Optional photo URL sent with the text as caption.
+    photo_url: Mapped[str | None] = mapped_column(String(1000))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+    sent_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    last_error: Mapped[str | None] = mapped_column(Text)
+
+
 class Setting(Base):
     """Hub-wide settings (e.g. delivery zone, residential fallback delay)."""
 
@@ -323,4 +432,6 @@ DEFAULT_SETTINGS: dict[str, object] = {
     "residential_fallback_seconds": 3 * 60 * 60,
     # Lease length before an unfinished task returns to the queue.
     "lease_seconds": 10 * 60,
+    # Cairo hour (0-23) the daily digest is sent.
+    "digest_hour": 20,
 }

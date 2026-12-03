@@ -1,0 +1,249 @@
+"""User-facing strings: English + professional Egyptian Arabic (owner's localization rules)."""
+
+MESSAGES: dict[str, dict[str, str]] = {
+    # --- access ---------------------------------------------------------------------------
+    "not_allowed": {
+        "en": "This bot is private. Send your Telegram ID to the admin to get access:\n{telegram_id}",
+        "ar": "هذا البوت خاص. أرسل رقم تليجرام الخاص بك إلى المسؤول لتفعيل حسابك:\n{telegram_id}",
+    },
+    "welcome": {
+        "en": "Welcome to Lo2ta.\n\nSend a product link from any supported store, or type a product "
+        "name, and I will show you its prices across stores.\n\n/list — your watchlist\n"
+        "/settings — alerts and language\n/help — help",
+        "ar": "مرحبًا بك في لقطة.\n\nأرسل رابط منتج من أي متجر مدعوم، أو اكتب اسم المنتج، "
+        "وسأعرض لك أسعاره في المتاجر المختلفة.\n\n/list — قائمة المتابعة\n"
+        "/settings — التنبيهات واللغة\n/help — المساعدة",
+    },
+    "help": {
+        "en": "• Send a product link → prices, discount honesty and lowest price ever.\n"
+        "• Type a product name → search across stores.\n"
+        "• Tap «Watch» to track it and set a target price.\n"
+        "• /list — your watchlist  • /settings — alerts and language\n"
+        "• «Third-party seller» means a marketplace seller, not the store itself.",
+        "ar": "• أرسل رابط منتج ← الأسعار ومصداقية الخصم وأقل سعر وصل له.\n"
+        "• اكتب اسم منتج ← بحث في كل المتاجر.\n"
+        "• اضغط «تابع» لمتابعته وتحديد سعر مستهدف.\n"
+        "• /list — قائمة المتابعة  • /settings — التنبيهات واللغة\n"
+        "• «بائع خارجي» يعني بائعًا على المنصة، وليس المتجر نفسه.",
+    },
+    # --- add by link / search ------------------------------------------------------------
+    "fetching": {
+        "en": "Fetching prices… this can take a few minutes.",
+        "ar": "جارٍ جلب الأسعار… قد يستغرق ذلك بضع دقائق.",
+    },
+    "searching": {
+        "en": "Searching all stores for «{query}»… results will arrive shortly.",
+        "ar": "جارٍ البحث عن «{query}» في كل المتاجر… ستصلك النتائج خلال دقائق.",
+    },
+    "store_not_supported": {
+        "en": "This store is not supported yet. I added it to the review list.",
+        "ar": "هذا المتجر غير مدعوم بعد، وتمت إضافته إلى قائمة المراجعة.",
+    },
+    "fetch_failed": {
+        "en": "I could not read prices from this page right now. I will keep trying.",
+        "ar": "تعذّر قراءة الأسعار من هذه الصفحة الآن، وستتم إعادة المحاولة تلقائيًا.",
+    },
+    "no_results": {
+        "en": "No results found for «{query}».",
+        "ar": "لا توجد نتائج لـ «{query}».",
+    },
+    "offers_header": {"en": "🛒 {title}", "ar": "🛒 {title}"},
+    "offer_line": {
+        "en": "{rank}. {store}{seller_note} — {price}{was}{stock}",
+        "ar": "{rank}. {store}{seller_note} — {price}{was}{stock}",
+    },
+    "was_price": {"en": " (was {was})", "ar": " (بدلًا من {was})"},
+    "out_of_stock": {"en": " · out of stock", "ar": " · غير متوفر"},
+    "third_party": {"en": " · third-party seller", "ar": " · بائع خارجي"},
+    "lowest_ever": {
+        "en": "Lowest price seen: {price} ({store}, {date})",
+        "ar": "أقل سعر تم رصده: {price} ({store}، {date})",
+    },
+    "honesty_line": {
+        "en": "Discount honesty: {score}/100 — {verdict}",
+        "ar": "مصداقية الخصم: {score}/100 — {verdict}",
+    },
+    "verdict_real": {"en": "real discount", "ar": "خصم حقيقي"},
+    "verdict_doubtful": {"en": "doubtful", "ar": "مشكوك فيه"},
+    "verdict_fake": {"en": "likely fake", "ar": "غالبًا وهمي"},
+    "verdict_no_history": {"en": "not enough history", "ar": "لا يوجد سجل كافٍ"},
+    "btn_watch": {"en": "👁 Watch", "ar": "👁 تابع"},
+    "btn_open": {"en": "Open", "ar": "فتح"},
+    "btn_history": {"en": "📈 History", "ar": "📈 سجل السعر"},
+    # --- watch / target ------------------------------------------------------------------
+    "watch_added": {
+        "en": "Added to your watchlist. Send the target price in EGP (numbers only), "
+        "or tap «No target».",
+        "ar": "تمت الإضافة إلى قائمة المتابعة. أرسل السعر المستهدف بالجنيه (أرقام فقط)، "
+        "أو اضغط «بدون سعر مستهدف».",
+    },
+    "btn_no_target": {"en": "No target", "ar": "بدون سعر مستهدف"},
+    "target_set": {
+        "en": "Target set to {price}. I will alert you as soon as it is reached.",
+        "ar": "تم تحديد السعر المستهدف: {price}. سيصلك تنبيه فور الوصول إليه.",
+    },
+    "target_cleared": {
+        "en": "Watching without a target. You will be alerted on new lowest prices.",
+        "ar": "تتم المتابعة بدون سعر مستهدف، وسيصلك تنبيه عند تسجيل أقل سعر جديد.",
+    },
+    "invalid_price": {
+        "en": "Please send a valid price in EGP, numbers only (e.g. 18500).",
+        "ar": "يرجى إرسال سعر صحيح بالجنيه، أرقام فقط (مثال: 18500).",
+    },
+    "watchlist_empty": {
+        "en": "Your watchlist is empty. Send a product link to start.",
+        "ar": "قائمة المتابعة فارغة. أرسل رابط منتج للبدء.",
+    },
+    "watchlist_header": {"en": "👁 Your watchlist", "ar": "👁 قائمة المتابعة"},
+    "watch_item": {
+        "en": "{n}. {title}\n   Now: {best}{target}",
+        "ar": "{n}. {title}\n   الآن: {best}{target}",
+    },
+    "watch_target": {"en": " · Target: {price}", "ar": " · المستهدف: {price}"},
+    "no_price_yet": {"en": "no price yet", "ar": "لا يوجد سعر بعد"},
+    "btn_edit_target": {"en": "✏️ Target #{n}", "ar": "✏️ المستهدف #{n}"},
+    "btn_stop": {"en": "✖ Stop #{n}", "ar": "✖ إيقاف #{n}"},
+    "ask_target": {
+        "en": "Send the new target price in EGP for:\n{title}",
+        "ar": "أرسل السعر المستهدف الجديد بالجنيه لـ:\n{title}",
+    },
+    "watch_stopped": {"en": "Stopped watching:\n{title}", "ar": "تم إيقاف متابعة:\n{title}"},
+    # --- alerts --------------------------------------------------------------------------
+    "alert_target": {
+        "en": "🎯 Target reached!\n{title}\n\n{store}{seller_note}: {price}\nYour target: {target}",
+        "ar": "🎯 تم الوصول للسعر المستهدف!\n{title}\n\n{store}{seller_note}: {price}\n"
+        "السعر المستهدف: {target}",
+    },
+    "alert_all_time_low": {
+        "en": "📉 New lowest price!\n{title}\n\n{store}{seller_note}: {price}\nPrevious lowest: {prev}",
+        "ar": "📉 أقل سعر جديد!\n{title}\n\n{store}{seller_note}: {price}\nأقل سعر سابق: {prev}",
+    },
+    "alert_lo2ta": {
+        "en": "🔥 Lo2ta — {category}\n{title}\n\n{store}: {price}{was}\n{reason}\n{honesty}",
+        "ar": "🔥 لقطة — {category}\n{title}\n\n{store}: {price}{was}\n{reason}\n{honesty}",
+    },
+    "reason_below_reference": {
+        "en": "{pct}% below its usual price ({ref})",
+        "ar": "أقل من سعره المعتاد بنسبة {pct}% ({ref})",
+    },
+    "reason_below_others": {
+        "en": "{pct}% cheaper than the next store ({other}: {other_price})",
+        "ar": "أرخص من أقرب متجر بنسبة {pct}% ({other}: {other_price})",
+    },
+    "reason_price_error": {
+        "en": "Possible pricing error: {pct}% below its usual price ({ref})",
+        "ar": "احتمال خطأ في التسعير: أقل من سعره المعتاد بنسبة {pct}% ({ref})",
+    },
+    "digest_header": {
+        "en": "🗞 Daily deals digest — {date}",
+        "ar": "🗞 ملخص العروض اليومي — {date}",
+    },
+    "digest_item": {
+        "en": "• {title}\n  {store}{seller_note}: {price} — {pct}% below usual{atl}",
+        "ar": "• {title}\n  {store}{seller_note}: {price} — أقل من المعتاد بنسبة {pct}%{atl}",
+    },
+    "digest_atl": {"en": " · lowest ever", "ar": " · أقل سعر على الإطلاق"},
+    "digest_empty": {
+        "en": "No notable real discounts today.",
+        "ar": "لا توجد خصومات حقيقية ملحوظة اليوم.",
+    },
+    "new_stores": {
+        "en": "New stores added automatically: {stores}",
+        "ar": "متاجر جديدة أُضيفت تلقائيًا: {stores}",
+    },
+    # --- matching ------------------------------------------------------------------------
+    "confirm_match": {
+        "en": "Is this the same product?\n\nA: {a}\nB: {b}",
+        "ar": "هل هذا نفس المنتج؟\n\nأ: {a}\nب: {b}",
+    },
+    "btn_same": {"en": "Same product", "ar": "نفس المنتج"},
+    "btn_different": {"en": "Different", "ar": "مختلف"},
+    "match_saved": {"en": "Saved, thank you.", "ar": "تم الحفظ، شكرًا."},
+    # --- settings ------------------------------------------------------------------------
+    "settings": {
+        "en": "Settings\nLanguage: {language}\nShared deal alerts: {shared}\nCategories: {cats}",
+        "ar": "الإعدادات\nاللغة: {language}\nتنبيهات العروض المشتركة: {shared}\nالفئات: {cats}",
+    },
+    "on": {"en": "on", "ar": "مفعّلة"},
+    "off": {"en": "off", "ar": "متوقفة"},
+    "btn_lang": {"en": "العربية", "ar": "English"},
+    "btn_toggle_shared": {"en": "Turn shared alerts {state}", "ar": "{state} التنبيهات المشتركة"},
+    "turn_on": {"en": "on", "ar": "تفعيل"},
+    "turn_off": {"en": "off", "ar": "إيقاف"},
+    "cat_electronics": {"en": "Electronics & mobiles", "ar": "إلكترونيات وموبايلات"},
+    "cat_appliances": {"en": "Home appliances", "ar": "أجهزة منزلية"},
+    "cat_grocery": {"en": "Supermarket", "ar": "سوبرماركت"},
+    "cat_fashion": {"en": "Fashion & shoes", "ar": "ملابس وأحذية"},
+    "dashboard_link": {
+        "en": "Your dashboard link (valid for 24 hours):\n{url}",
+        "ar": "رابط لوحة المتابعة الخاصة بك (صالح لمدة 24 ساعة):\n{url}",
+    },
+    "dashboard_unavailable": {
+        "en": "The dashboard address is not configured yet.",
+        "ar": "لم يتم إعداد عنوان لوحة المتابعة بعد.",
+    },
+    "buy_or_wait": {
+        "en": "🧭 Advice: {advice}",
+        "ar": "🧭 التوصية: {advice}",
+    },
+    "advice_buy": {
+        "en": "buy now — this is at or near its lowest price",
+        "ar": "اشترِ الآن — السعر عند أقل مستوى له أو قريب منه",
+    },
+    "advice_wait_season": {
+        "en": "wait — prices usually drop during {season} (in about {days} days)",
+        "ar": "انتظر — الأسعار تنخفض عادةً في {season} (بعد حوالي {days} يومًا)",
+    },
+    "advice_wait_high": {
+        "en": "wait — the price is {pct}% above its usual level",
+        "ar": "انتظر — السعر أعلى من مستواه المعتاد بنسبة {pct}%",
+    },
+    "advice_neutral": {
+        "en": "fair price — no strong reason to wait",
+        "ar": "سعر مناسب — لا يوجد سبب قوي للانتظار",
+    },
+    # --- admin ---------------------------------------------------------------------------
+    "admin_only": {"en": "Admin only.", "ar": "هذا الأمر للمسؤول فقط."},
+    "user_added": {"en": "User {telegram_id} added.", "ar": "تمت إضافة المستخدم {telegram_id}."},
+    "user_removed": {
+        "en": "User {telegram_id} removed.",
+        "ar": "تم إيقاف المستخدم {telegram_id}.",
+    },
+    "zone_set": {"en": "Delivery zone set to {zone}.", "ar": "تم تحديد منطقة التوصيل: {zone}."},
+    "trusted_added": {
+        "en": "Trusted seller added: {seller} on {domain}.",
+        "ar": "تمت إضافة بائع موثوق: {seller} على {domain}.",
+    },
+    "usage": {"en": "Usage: {usage}", "ar": "طريقة الاستخدام: {usage}"},
+    "status": {
+        "en": "Status\nWorkers: {workers}\nPending tasks: {pending}\nStores: {sites}",
+        "ar": "الحالة\nالعمال: {workers}\nالمهام المنتظرة: {pending}\nالمتاجر: {sites}",
+    },
+}
+
+SEASONS = {
+    "white_friday": {"en": "White Friday", "ar": "الجمعة البيضاء"},
+    "ramadan": {"en": "Ramadan", "ar": "رمضان"},
+    "eleven_eleven": {"en": "11.11", "ar": "عروض 11.11"},
+    "back_to_school": {"en": "back-to-school season", "ar": "موسم العودة للمدارس"},
+}
+
+CURRENCY = {"en": "EGP", "ar": "ج.م"}
+
+
+def t(key: str, lang: str = "ar", **kwargs) -> str:
+    entry = MESSAGES[key]
+    text = entry.get(lang) or entry["en"]
+    return text.format(**kwargs) if kwargs else text
+
+
+def fmt_price(piasters: int | None, lang: str = "ar") -> str:
+    if piasters is None:
+        return "—"
+    pounds = piasters / 100
+    num = f"{pounds:,.0f}" if pounds >= 100 or pounds == int(pounds) else f"{pounds:,.2f}"
+    return f"{num} {CURRENCY['ar']}" if lang == "ar" else f"EGP {num}"
+
+
+def category_name(category: str, lang: str = "ar") -> str:
+    return t(f"cat_{category}", lang)

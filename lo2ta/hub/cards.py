@@ -1,0 +1,161 @@
+"""Telegram message bodies built from the database (offers table, watchlist, alerts)."""
+
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from lo2ta.core.i18n import fmt_price, t
+from lo2ta.core.models import (
+    Listing,
+    MatchStatus,
+    Outbox,
+    PriceObservation,
+    Product,
+    SellerType,
+    StockStatus,
+    User,
+)
+from lo2ta.core.pricing import effective_price, honesty, lowest
+
+FRESH = timedelta(days=7)
+
+
+def enqueue(
+    session: Session,
+    chat_id: int,
+    text: str,
+    buttons: list[list[dict]] | None = None,
+    photo_url: str | None = None,
+) -> Outbox:
+    msg = Outbox(chat_id=chat_id, text=text[:4000], buttons=buttons, photo_url=photo_url)
+    session.add(msg)
+    return msg
+
+
+def seller_note(listing: Listing, lang: str) -> str:
+    return t("third_party", lang) if listing.seller_type == SellerType.THIRD_PARTY else ""
+
+
+def store_name(listing: Listing) -> str:
+    return listing.site.name if listing.site else ""
+
+
+def latest_obs(session: Session, listing_id: int) -> PriceObservation | None:
+    return session.scalar(
+        select(PriceObservation)
+        .where(PriceObservation.listing_id == listing_id)
+        .order_by(PriceObservation.observed_at.desc(), PriceObservation.id.desc())
+        .limit(1)
+    )
+
+
+def history(
+    session: Session, listing_id: int, before: datetime | None = None
+) -> list[PriceObservation]:
+    q = select(PriceObservation).where(PriceObservation.listing_id == listing_id)
+    if before is not None:
+        q = q.where(PriceObservation.observed_at < before)
+    return list(session.scalars(q.order_by(PriceObservation.observed_at)))
+
+
+@dataclass
+class Row:
+    listing: Listing
+    obs: PriceObservation
+
+    @property
+    def price(self) -> int:
+        return effective_price(self.obs)
+
+
+def product_rows(session: Session, product: Product, now: datetime) -> list[Row]:
+    rows = []
+    for listing in product.listings:
+        if not listing.active or listing.match_status == MatchStatus.UNCERTAIN:
+            continue
+        obs = latest_obs(session, listing.id)
+        if obs is None or now - obs.observed_at > FRESH:
+            continue
+        rows.append(Row(listing, obs))
+    in_stock = [r for r in rows if r.obs.stock != StockStatus.OUT_OF_STOCK]
+    out = [r for r in rows if r.obs.stock == StockStatus.OUT_OF_STOCK]
+    return sorted(in_stock, key=lambda r: r.price) + sorted(out, key=lambda r: r.price)
+
+
+def product_title(product: Product) -> str:
+    if product.title:
+        return product.title
+    return next((lst.title for lst in product.listings if lst.title), "")
+
+
+def lowest_ever(session: Session, product: Product) -> tuple[PriceObservation, Listing] | None:
+    best = None
+    for listing in product.listings:
+        if listing.match_status == MatchStatus.UNCERTAIN:
+            continue
+        obs = lowest(history(session, listing.id))
+        if obs and (best is None or effective_price(obs) < effective_price(best[0])):
+            best = (obs, listing)
+    return best
+
+
+def render_product_card(
+    session: Session, product: Product, lang: str, now: datetime
+) -> tuple[str, list[list[dict]]]:
+    rows = product_rows(session, product, now)
+    lines = [t("offers_header", lang, title=product_title(product)[:200]), ""]
+    for i, row in enumerate(rows[:10], 1):
+        was = row.obs.was_price_piasters
+        lines.append(
+            t(
+                "offer_line",
+                lang,
+                rank=i,
+                store=store_name(row.listing),
+                seller_note=seller_note(row.listing, lang),
+                price=fmt_price(row.price, lang),
+                was=t("was_price", lang, was=fmt_price(was, lang)) if was else "",
+                stock=t("out_of_stock", lang) if row.obs.stock == StockStatus.OUT_OF_STOCK else "",
+            )
+        )
+    if not rows:
+        lines.append(t("no_price_yet", lang))
+    lines.append("")
+    if rows:
+        best = rows[0]
+        others = [r.price for r in rows[1:] if r.obs.stock != StockStatus.OUT_OF_STOCK]
+        h = honesty(
+            best.obs,
+            history(session, best.listing.id, before=best.obs.observed_at),
+            now,
+            cheapest_other=min(others) if others else None,
+        )
+        score = "—" if h.score is None else h.score
+        lines.append(t("honesty_line", lang, score=score, verdict=t(f"verdict_{h.verdict}", lang)))
+    low = lowest_ever(session, product)
+    if low:
+        obs, listing = low
+        lines.append(
+            t(
+                "lowest_ever",
+                lang,
+                price=fmt_price(effective_price(obs), lang),
+                store=store_name(listing),
+                date=obs.observed_at.strftime("%Y-%m-%d"),
+            )
+        )
+    buttons: list[list[dict]] = [
+        [
+            {"text": t("btn_watch", lang), "data": f"watch:{product.id}"},
+            {"text": t("btn_history", lang), "data": f"hist:{product.id}"},
+        ]
+    ]
+    if rows:
+        buttons.append([{"text": t("btn_open", lang), "url": rows[0].listing.url}])
+    return "\n".join(lines), buttons
+
+
+def user_lang(user: User | None) -> str:
+    return (user.language if user else None) or "ar"

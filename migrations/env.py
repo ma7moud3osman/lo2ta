@@ -19,6 +19,13 @@ def _url() -> str | None:
     return config.get_main_option("sqlalchemy.url") or None
 
 
+def render_item(type_, obj, autogen_context):
+    """Render app-level column types as plain SQLAlchemy types in migration files."""
+    if type_ == "type" and type(obj).__name__ == "UTCDateTime":
+        return "sa.DateTime(timezone=True)"
+    return False
+
+
 def run_migrations_offline() -> None:
     from lo2ta.core.config import db_url
 
@@ -40,6 +47,7 @@ def run_migrations_online() -> None:
             connection=connection,
             target_metadata=target_metadata,
             render_as_batch=True,  # SQLite needs batch mode for ALTER TABLE
+            render_item=render_item,
         )
         with context.begin_transaction():
             context.run_migrations()
