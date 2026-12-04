@@ -58,6 +58,12 @@ def _mark(session: Session, name: str, now: datetime) -> None:
 
 def run_due_jobs(session: Session, now: datetime) -> list[str]:
     ran = []
+    from lo2ta.hub.matching import MATCHING_VERSION, rematch_all
+
+    if get_setting(session, "matching_version") != MATCHING_VERSION:
+        rematch_all(session, now)
+        set_setting(session, "matching_version", MATCHING_VERSION)
+        ran.append("rematch")
     for name, (interval, fn) in JOBS.items():
         last = _last(session, name)
         if last is None or now - last >= interval:

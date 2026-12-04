@@ -143,6 +143,24 @@ COLORS = [
     "cream",
     "violet",
     "lilac",
+    "cyan",
+    "teal",
+    "aqua",
+    "turquoise",
+    "coral",
+    "rose",
+    "bronze",
+    "copper",
+    "champagne",
+    "ivory",
+    "charcoal",
+    "midnight",
+    "starlight",
+    "natural",
+    "desert",
+    "sage",
+    "sand",
+    "peach",
     "awesome graphite",
     "awesome pink",
     "awesome olive",
@@ -156,16 +174,30 @@ COLORS = [
     "وردي",
     "بنفسجي",
     "رمادي",
+    "كحلي",
+    "بيج",
+    "بني",
+    "برتقالي",
+    "سماوي",
+    "تركواز",
 ]
-_STORAGE = re.compile(r"(\d{2,4})\s?(gb|tb|جيجا)(?!\s*ram)", re.I)
-_RAM = re.compile(r"(\d{1,2})\s?gb\s*(?:ram|رام)|(?:ram|رام)\s*(\d{1,2})\s?gb", re.I)
-_STORAGE_RAM_SLASH = re.compile(r"(\d{2,4})\s?gb\s*/\s*(\d{1,2})\s?gb", re.I)
+# RAM/storage as stores write them: "8GB(4+4)RAM", "8+8GB RAM", "(4+4/128)", "128GB/4GB",
+# "8GB - 256GB", "4GB RAM 128GB". Extended ("virtual") RAM is ignored: physical RAM counts.
+_GB = re.compile(r"(\d{1,4})\s?(gb|tb|جيجا)\b", re.I)
+_RAM_EXT = re.compile(r"(\d{1,2})\s?gb\s?\(\s?(\d{1,2})\s?\+\s?\d{1,2}\s?\)", re.I)
+_RAM_PLUS = re.compile(r"\b(\d{1,2})\s?\+\s?\d{1,2}\s?gb\s?(?:ram|رام)", re.I)
+_RAM_PLUS_STORAGE = re.compile(r"\(\s?(\d{1,2})\s?(?:\+\s?\d{1,2}\s?)?/\s?(\d{2,4})\s?\)")
+_RAM_WORD = re.compile(r"(\d{1,2})\s?gb\s*(?:ram|رام)|(?:ram|رام)\s*(\d{1,2})\s?gb(?!\s?/)", re.I)
+_STORAGE_SIZES = {16, 32, 64, 128, 256, 512}
+MAX_RAM_GB = 24
 _MODEL_CODE = re.compile(r"\b([A-Z]{1,4}-?[A-Z]?\d{2,5}[A-Z]{0,3})\b")
 _FAMILY = re.compile(
     r"\b(galaxy\s+(?:[a-z]\d{1,3}|s\d{2}|z\s?(?:fold|flip)\s?\d)(?:\s?(?:ultra|plus|\+|fe))?"
-    r"|iphone\s?\d{1,2}(?:\s?(?:pro\s?max|pro|plus|mini|e))?"
-    r"|redmi\s?(?:note\s?)?\d{1,2}[a-z]?(?:\s?pro\+?)?"
-    r"|(?:poco|realme|oppo|vivo|honor|infinix|tecno)\s?[a-z]*\s?\d{1,3}[a-z]?(?:\s?pro\+?)?"
+    r"|iphone\s?\d{1,2}(?:\s?(?:pro\s?max|pro|plus|mini|air|e))?"
+    r"|redmi\s?(?:note\s?)?\d{1,2}[a-z]?(?:\s?(?:pro\s?max|pro\+?|plus|ultra|lite))?"
+    r"|(?:poco|realme|oppo|vivo|honor|infinix|tecno)\s?[a-z]*\s?\d{1,3}[a-z]?"
+    r"(?:\s?(?:pro\s?max|pro\+?|plus|max|ultra|lite|neo|prime|power|play)\b"
+    r"|\s(?:s|x|i|c)(?![a-z0-9]))?"
     r"|pixel\s?\d{1,2}a?(?:\s?pro)?)",
     re.I,
 )
@@ -205,6 +237,62 @@ def _norm(text: str) -> str:
     return " ".join(text.lower().replace("‏", " ").split())
 
 
+LOCAL_SIGNS = (
+    "local version",
+    "local warranty",
+    "official warranty",
+    "tax paid",
+    "ضمان محلي",
+    "ضمان الوكيل",
+    "الضمان المحلي",
+)
+
+
+# Words that qualify a colour ("Midnight Black", "Titanium Silver", "Natural Titanium"):
+# the plain colour wins when both appear.
+WEAK_COLORS = {"midnight", "titanium", "natural", "desert", "starlight", "sand", "sage"}
+
+
+def _color(low: str) -> str | None:
+    found = []
+    for c in COLORS:
+        for m in re.finditer(rf"(?<![a-z\u0600-\u06ff]){re.escape(c)}(?![a-z\u0600-\u06ff])", low):
+            found.append((m.start(), c.split()[-1]))
+    if not found:
+        return None
+    found.sort()
+    strong = [c for _, c in found if c not in WEAK_COLORS]
+    color = (strong or [c for _, c in found])[-1]
+    return "gray" if color == "grey" else color
+
+
+def _memory(low: str) -> tuple[str | None, str | None]:
+    """(ram, storage) from a normalised title."""
+    ram = storage = None
+    if m := _RAM_EXT.search(low):
+        ram = m.group(2)
+    elif m := _RAM_PLUS.search(low):
+        ram = m.group(1)
+    elif m := _RAM_PLUS_STORAGE.search(low):
+        if int(m.group(1)) <= MAX_RAM_GB and int(m.group(2)) in _STORAGE_SIZES | {1024}:
+            ram, storage = m.group(1), m.group(2)
+    elif m := _RAM_WORD.search(low):
+        ram = m.group(1) or m.group(2)
+    for g in _GB.finditer(low):
+        value, unit = int(g.group(1)), g.group(2).lower()
+        if unit == "tb":
+            storage = storage or f"{value}tb"
+            continue
+        if ram is not None and value == int(ram):
+            continue
+        if value >= 32:
+            storage = storage or str(value)
+        elif ram is None and value <= MAX_RAM_GB:
+            ram = str(value)
+    gb = lambda v: v if v is None or v.endswith("tb") else f"{v}gb"  # noqa: E731
+    return gb(ram), gb(storage)
+
+
 def extract_identity(title: str, brand_hint: str | None = None) -> Identity:
     low = _norm(title)
     ident = Identity()
@@ -229,30 +317,23 @@ def extract_identity(title: str, brand_hint: str | None = None) -> Identity:
         if code:
             ident.model = code.group(1).lower().replace("-", "")
             ident.extra["model_text"] = code.group(1)
-    m = _STORAGE_RAM_SLASH.search(low)
-    if m:
-        ident.storage, ident.ram = f"{m.group(1)}gb", f"{m.group(2)}gb"
-    else:
-        ram = _RAM.search(low)
-        if ram:
-            ident.ram = f"{ram.group(1) or ram.group(2)}gb"
-        for sm in _STORAGE.finditer(low):
-            value = f"{sm.group(1)}{'tb' if sm.group(2).lower() == 'tb' else 'gb'}"
-            if value != ident.ram:
-                ident.storage = value
-                break
-    ident.color = next((c for c in sorted(COLORS, key=len, reverse=True) if c in low), None)
-    if ident.color:
-        ident.color = ident.color.split()[-1]
+    ident.ram, ident.storage = _memory(low)
+    if ident.model or ident.storage or ident.ram:  # colour only identifies devices
+        ident.color = _color(low)
     refurbished = ("refurbished", "renewed", "used", "مستعمل", "مجدد")
     ident.condition = "refurbished" if any(w in low for w in refurbished) else "new"
     if "international" in low or "global version" in low:
         ident.region = "international"
     elif "middle east" in low:
         ident.region = "middle_east"
-    elif "local version" in low or "local warranty" in low or "ضمان محلي" in low:
+    elif any(w in low for w in LOCAL_SIGNS):
         ident.region = "local"
-    size = _SIZE.search(low)
+    # Weights/volumes are for groceries; "5G"/"4G" on a phone is the network, not grams.
+    size = None
+    if not (ident.storage or ident.ram):
+        size = next(
+            (m for m in _SIZE.finditer(low) if not re.fullmatch(r"[2-5]g", m.group(0))), None
+        )
     if size:
         value = float(size.group(1).replace(",", "."))
         unit = size.group(2).lower()
@@ -285,13 +366,24 @@ def compare(a: Identity, b: Identity) -> str:
     else:
         return "different"
     uncertain = False
-    for attr in ("storage", "ram", "color", "condition", "region"):
+    for attr in ("storage", "ram", "color", "condition"):
         va, vb = getattr(a, attr), getattr(b, attr)
         if va and vb and va != vb:
             return "different"
-        if (va is None) != (vb is None) and attr in ("storage", "condition", "region"):
+        if (va is None) != (vb is None) and attr in ("storage", "condition"):
             uncertain = True
+    # International imports differ from the regional/official version (warranty, bands, SIM);
+    # "Middle East" and "local/official" are the same devices here. Unknown region: no conflict.
+    ra, rb = (_region_group(x.region) for x in (a, b))
+    if ra and rb and ra != rb:
+        return "different"
     return "uncertain" if uncertain else "same"
+
+
+def _region_group(region: str | None) -> str | None:
+    if region is None:
+        return None
+    return "international" if region == "international" else "regional"
 
 
 def category_of(hint: str | None, title: str) -> Category | None:
@@ -575,3 +667,57 @@ def record_match_answer(session: Session, user: User, listing_id: int, same: boo
             session.flush()
             attach_listing(session, lst)
     return [Reply(t("match_saved", user.language))]
+
+
+# Bump when extraction/compare rules change: existing products and waiting questions are then
+# re-decided with the new rules (see `run_due_jobs`). Admin answers always win.
+MATCHING_VERSION = 2
+
+
+def rematch_all(session: Session, now: datetime) -> dict:
+    """Re-derive every product's identity from its title and re-check automatic and waiting
+    matches. Clear cases are decided; only genuinely unclear ones keep waiting for an answer."""
+    from lo2ta.hub.deals import release_held
+
+    stats = {"products": 0, "decided_same": 0, "decided_different": 0, "still_unclear": 0}
+    for product in session.scalars(select(Product).where(Product.title != "")):
+        if category_of(None, product.title) == Category.FASHION:
+            continue
+        ident = extract_identity(product.title, product.brand)
+        if ident.brand == product.brand and ident.model:
+            product.model = ident.model
+            product.variant = {k: v for k, v in ident.attributes().items() if v}
+            product.match_key = ident.key()
+            stats["products"] += 1
+    session.flush()
+    rows = session.scalars(
+        select(Listing).where(
+            Listing.product_id.is_not(None),
+            Listing.match_status.in_([MatchStatus.AUTO, MatchStatus.UNCERTAIN]),
+        )
+    ).all()
+    for listing in rows:
+        product = listing.product
+        if _feedback(session, listing.id, product.id) is not None:
+            continue
+        verdict = compare(extract_identity(listing.title), identity_for_product(product))
+        if verdict == "same":
+            if listing.match_status == MatchStatus.UNCERTAIN:
+                listing.match_status = MatchStatus.AUTO
+                release_held(session, listing, now)
+                stats["decided_same"] += 1
+        elif verdict == "different":
+            for ev in session.scalars(
+                select(DealEvent).where(
+                    DealEvent.level == DealLevel.HELD, DealEvent.listing_id == listing.id
+                )
+            ):
+                session.delete(ev)
+            listing.product_id = None
+            listing.match_status = MatchStatus.CONFIRMED
+            session.flush()
+            attach_listing(session, listing)
+            stats["decided_different"] += 1
+        elif listing.match_status == MatchStatus.UNCERTAIN:
+            stats["still_unclear"] += 1
+    return stats

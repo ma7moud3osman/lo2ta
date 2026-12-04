@@ -593,10 +593,8 @@ def test_same_product_from_two_store_links_is_one_product(session):
         hooks,
     )
     assert t1.payload["product_id"] == t2.payload["product_id"]
-    # Region only stated on one side ("Middle East Version"): the user is asked, not guessed.
-    question = next(m for m in outbox(session) if m.buttons and "same:" in m.buttons[0][0]["data"])
-    assert question.chat_id == u.telegram_id
-    logic.callback(session, u, question.buttons[0][0]["data"], state, NOW)
+    # Region stated on one side only ("Middle East Version") is not a conflict: no question.
+    assert not any(m.buttons and "same:" in m.buttons[0][0]["data"] for m in outbox(session))
     product = session.get(Product, t1.payload["product_id"])
     from lo2ta.hub.cards import render_product_card
 
@@ -649,3 +647,38 @@ def test_stale_search_is_answered(session):
     assert finalize_stale_searches(session, NOW + timedelta(minutes=5)) == 0
     assert finalize_stale_searches(session, NOW + timedelta(minutes=25)) == 1
     assert "لا توجد نتائج" in outbox(session)[-1].text
+
+
+def test_rematch_decides_clear_waiting_questions(session):
+    from lo2ta.hub.matching import rematch_all
+
+    s = f.site(session)
+    black = "Honor X5c Plus 4G Dual SIM 4GB RAM 128GB Midnight Black - Middle East Version"
+    p = f.product(session, title=black, brand="honor", model="honorx5c", variant={})
+    f.listing(
+        session, s, p, url="https://www.jumia.com.eg/0.html", match_status=MatchStatus.CONFIRMED
+    )
+    same = f.listing(
+        session,
+        s,
+        p,
+        url="https://www.jumia.com.eg/1.html",
+        title="Honor X5c Plus Dual SIM 4G 128GB/4GB - Midnight Black",
+        match_status=MatchStatus.UNCERTAIN,
+    )
+    cyan = f.listing(
+        session,
+        s,
+        p,
+        url="https://www.jumia.com.eg/2.html",
+        title="Honor X5c Plus Dual SIM 4G 128GB/4GB - Ocean Cyan",
+        match_status=MatchStatus.UNCERTAIN,
+    )
+    stats = rematch_all(session, NOW)
+    assert stats["decided_same"] == 1 and stats["decided_different"] == 1
+    assert same.match_status == MatchStatus.AUTO and same.product_id == p.id
+    assert (
+        cyan.product_id != p.id and session.get(Product, cyan.product_id).variant["color"] == "cyan"
+    )
+    assert p.model == "honorx5cplus"
+    assert "rematch" in run_due_jobs(session, NOW) and "rematch" not in run_due_jobs(session, NOW)
