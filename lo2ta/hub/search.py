@@ -28,7 +28,7 @@ from lo2ta.core.models import (
 )
 from lo2ta.core.pricing import effective_price
 from lo2ta.hub.cards import enqueue, render_product_card
-from lo2ta.hub.matching import attach_listing, extract_identity
+from lo2ta.hub.matching import attach_listing, extract_identity, is_accessory
 from lo2ta.hub.scheduler.service import enqueue_page
 
 SEARCH_PRIORITY = 90
@@ -108,25 +108,11 @@ def _tokens(text: str) -> set[str]:
     return {w for w in re.split(r"[^\w+]+", text) if w}
 
 
-ACCESSORY_WORDS = {
-    "case",
-    "cover",
-    "protector",
-    "charger",
-    "cable",
-    "holder",
-    "wallet",
-    "جراب",
-    "اسكرينة",
-    "شاحن",
-}
-
-
 def _relevant(query: str, title: str) -> bool:
     """Every query word appears as a word in the title (so "16" never matches "160"), and
     accessories are dropped unless the query asks for one."""
     q, words = _tokens(query), _tokens(title)
-    if words & ACCESSORY_WORDS and not q & ACCESSORY_WORDS:
+    if is_accessory(title) and not is_accessory(query):
         return False
     if not q <= words:
         return False

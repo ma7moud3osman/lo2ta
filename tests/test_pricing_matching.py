@@ -192,3 +192,118 @@ def test_colour_and_network_words():
     assert extract_identity("Xiaomi Redmi Note 14 256GB").color is None  # "red" in "redmi"
     assert extract_identity("Infinix Note 50 5G 256GB").unit_size is None  # 5G is not grams
     assert extract_identity("Juhayna Full Cream Milk 1 L x 6").color is None
+
+
+# Found by comparing ~3,000 real Amazon/noon/Jumia titles pairwise (2026-12-04).
+MORE = [
+    # accessories and bundles never match the phone they mention
+    (
+        "Armor Nano Glass anti fingerprint (Matte) For Samsung Galaxy A56",
+        "Samsung Galaxy A56 5G Dual SIM Awesome Pink 8GB RAM 256GB - Middle East Version",
+        "different",
+    ),
+    (
+        "Samsung 43-inch Mini LED Full HD Smart TV, UA43M60HAUXEG + Samsung Galaxy A17 5G, 8GB RAM, 256GB",
+        "Samsung Galaxy A17 5G, Android Smartphone, 256GB Storage, 8GB RAM, Black",
+        "different",
+    ),
+    # colours the old list missed, joined and shaded colours
+    ("Apple iPhone 18 Pro Max 256GB Burgundy", "Apple iPhone 18 Pro Max 256GB Black", "different"),
+    (
+        "Samsung Galaxy A56 5G Dual SIM Awesome LightGray 8GB RAM 256GB - Middle East Version",
+        "Samsung Galaxy A56 Dual SIM 5G 8GB - 256GB - Awesome Graphite",
+        "different",
+    ),
+    (
+        "Samsung Galaxy S25 FE 512GB Storage, 8GB RAM, Jetblack",
+        "Samsung Galaxy S25 FE 8GB 512GB JETBlack",
+        "same",
+    ),
+    # RAM written as "8G Ram" / "8G+256G"
+    (
+        "Samsung Galaxy A56 5G Dual SIM Awesome Graphite 12GB RAM 256GB - Middle East Version",
+        "Samsung Galaxy A56 Dual SIM 5G 8G Ram 256GB - Awesome Graphite",
+        "different",
+    ),
+    (
+        "XIAOMI REDMI Note 17 4G Smartphone 8G+256G Black",
+        "Xiaomi Redmi Note 17 Dual SIM 4G Black 6GB RAM 256GB - Middle East Version",
+        "different",
+    ),
+    # versions: 4G/5G, Wi-Fi/5G tablet, SIM layout, LTE/GPS watch, watch size
+    (
+        "Samsung Galaxy A17 Dual SIM 4G Gray 8GB RAM 256GB",
+        "Samsung Galaxy A17 Dual SIM Gray 8GB 256GB 5G",
+        "different",
+    ),
+    (
+        "Samsung Galaxy Tab S10 FE Silver 12GB RAM 256GB 5G - Middle East Version",
+        "Samsung Galaxy Tab S10 FE Silver 12GB RAM 256GB Wifi - Middle East Version",
+        "different",
+    ),
+    (
+        "Samsung Galaxy S25 Ultra Dual SIM Titanium Black 12GB RAM 256GB 5G",
+        "Samsung Galaxy S25 Ultra ,5G, 12GB, 256GB , single SIM, Titanium Black",
+        "different",
+    ),
+    (
+        "Apple iPhone 18 Pro 256GB (Nano SIM + eSIM) Black 5G",
+        "Apple iPhone 18 Pro 256GB (eSIM only) Black 5G",
+        "different",
+    ),
+    (
+        "Samsung Galaxy Watch8 Classic Smartwatch, 46mm, White, LTE",
+        "Samsung Galaxy Watch 8 Classic 46mm (Middle East Version) GPS Smartwatch",
+        "different",
+    ),
+    (
+        "Samsung Galaxy Watch8 Smartwatch 40mm LTE",
+        "Samsung Galaxy Watch 8 44mm LTE Smartwatch",
+        "different",
+    ),
+    # models: tablets, Note order, appliance codes with prefixes, screen sizes
+    (
+        "Samsung Galaxy Tab S10 FE Silver 12GB RAM 256GB 5G",
+        "Samsung Galaxy Tab S10 FE+ Silver 12GB RAM 256GB 5G",
+        "different",
+    ),
+    (
+        "XIAOMI REDMI 17 Smartphone, 6GB RAM + 256GB",
+        "Xiaomi Redmi 17 Note Dual SIM Black 6GB RAM 256GB 4G",
+        "different",
+    ),
+    (
+        "SHARP Split Air Conditioner 1.5 HP Cool Inverter White AH-XP12BME",
+        "Sharp Split Air Conditioner 1.5 HP Cool - Heat Inverter White AY-XP12BME",
+        "different",
+    ),
+    (
+        "Samsung 55-inch Mini LED 4K Smart TV, HDR10+, UA55M70HAUXEG (2026)",
+        "Samsung 65-inch Mini LED 4K Smart TV, HDR10+, UA65M70HAUXEG (2026)",
+        "different",
+    ),
+    (
+        "TORNADO Refrigerator Inverter No Frost 351 Liter Black RF-45FTV-BK",
+        "TORNADO  Refrigerator Inverter No Frost 351 Liter Black RF-45FTV-BK",
+        "same",
+    ),
+    (
+        "Samsung Galaxy Tab S10 FE+ 13.1in 128GB WiFi Tablet US Version, Gray",
+        "Samsung Galaxy Tab S10 FE Plus Gray 8GB RAM 128GB Wifi - Middle East Version",
+        "different",
+    ),
+    # gifts and "built for" don't turn a device into an accessory
+    (
+        "Xiaomi Redmi 17 Dual SIM Black 6GB RAM 256GB 4G With Free Xiaomi Power Bank Lite",
+        "XIAOMI REDMI 17 Smartphone, 6GB RAM + 256GB, Black",
+        "same",
+    ),
+]
+
+
+def test_more_real_pairs():
+    for a, b, expected in MORE:
+        assert compare(extract_identity(a), extract_identity(b)) == expected, (a, b)
+    assert not extract_identity(
+        "Apple iPad Air 11-inch M3 Built for Apple Intelligence, 128GB"
+    ).extra
