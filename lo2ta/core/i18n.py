@@ -97,7 +97,7 @@ MESSAGES: dict[str, dict[str, str]] = {
         "en": "{rank}. {store}{seller_note} — <b>{price}</b>{was}{stock}",
         "ar": "\u200f{rank}. {store}{seller_note}: <b>{price}</b>{was}{stock}",
     },
-    "card_was": {"en": " (was <s>{price}</s>)", "ar": " (بدلًا من <s>{price}</s>)"},
+    "card_was": {"en": " <s>{price}</s>", "ar": " <s>{price}</s>"},
     "card_lowest": {
         "en": "Lowest price we recorded: {price} at {store} on {date}",
         "ar": "\u200fأقل سعر سجّلناه: {price} في {store} يوم {date}",
@@ -110,7 +110,7 @@ MESSAGES: dict[str, dict[str, str]] = {
         "en": "Discount honesty: calculated after a few days of tracking",
         "ar": "مصداقية الخصم: تُحسب بعد بضعة أيام من المتابعة",
     },
-    "card_more_stores": {"en": "+ {n} more offers", "ar": "+ {n} عروض أخرى"},
+    "card_more_stores": {"en": "+ {n} more offers", "ar": "\u200f+ {n} عروض أخرى"},
     "btn_open_best": {
         "en": "🔗 Open the cheapest offer ({store})",
         "ar": "🔗 افتح أرخص عرض ({store})",
