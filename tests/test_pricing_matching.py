@@ -307,3 +307,123 @@ def test_more_real_pairs():
     assert not extract_identity(
         "Apple iPad Air 11-inch M3 Built for Apple Intelligence, 128GB"
     ).extra
+
+
+# Groceries and fashion, from ~2,700 real Amazon/noon/Jumia titles (2026-12-04).
+GROCERY = [
+    (
+        "Juhayna Carton Full Cream Milk Multipack 1 L Ultra Edge - 6 Pack, Save 10 LE",
+        "Juhayna Full Cream Milk - 1L (Pack of 6)",
+        "same",
+    ),
+    (
+        "Almarai plain milk 1L Skimmed PET (Pack of 6)",
+        "Almarai Plain Skimmed Milk 1L, Set of 6",
+        "same",
+    ),
+    ("Crystal Sunflower Oil, 5 Liter", "Crystal Sunflower Oil 5Liters", "same"),
+    (
+        "Ariel Floral Breeze All-in-1 Pods, Laundry Detergent, 15 Count, Pack of 4",
+        "Ariel All in 1 Pods Floral Breeze 15 Count Laundry Detergent Packs (Pack of 4 x Pods)",
+        "same",
+    ),
+    (
+        "SAMYANG Buldak Carbonara Hot Chicken Flavor Ramen 650g (130gx5)",
+        "Samyang Buldak Hot Chicken Ramen Carbonara Noodles 130 gm *5",
+        "same",
+    ),
+    (
+        "Fairy Platinum, Auto Dish Wash, Lemon Scent, 20 Capsules",
+        "Fairy Platinum Auto Dish Wash with Lemon Scent – 20 Capsules",
+        "same",
+    ),
+    # product line, flavour, fat, form, colour, mix, pack size
+    (
+        "Dettol Original Anti-Bacterial Bathing Soap Bar - Pine Fragrance| 115g",
+        "Dettol Cool Anti-Bacterial Bar Soap Blue/Green/White 115grams",
+        "different",
+    ),
+    (
+        "Nescafe Gold Dark Roast Instant Coffee Jar 190g",
+        "Nescafe Gold Nescafé Classic – Instant Coffee Jar, 190g",
+        "different",
+    ),
+    (
+        "Finish Dishwasher Detergent Tablets - Quantum Lemon Sparkle | 50 Tablets",
+        "Finish All In 1 Lemon Sparkle Dishwasher Detergent tablets 50 Tablets",
+        "different",
+    ),
+    (
+        "SAMYANG Buldak Hot Chicken Flavor Ramen Spicy Noodles 140 gm 1 piece",
+        "Samyang Buldak 3X Spicy Hot Chicken Flavor Ramen Noodles – 140 g",
+        "different",
+    ),
+    (
+        "Samyang Buldak Hot Chicken Ramen 140 gm",
+        "Samyang Buldak Hot Chicken Ramen Carbonara Noodles 140 gm",
+        "different",
+    ),
+    ("Lipton Green Tea Mint, 25 teabags", "Lipton Green Tea Pure 25 Tea bags 37.5g", "different"),
+    ("Juhayna Full Cream Milk 1 L", "Juhayna Skimmed Milk 1 L", "different"),
+    (
+        "Persil Automatic Color Powder Laundry Detergent 2.5KG",
+        "Persil Automatic Gel Detergent 2.5 KG",
+        "different",
+    ),
+    ("Crystal White Vegetable Ghee, 1kg", "Crystal Yellow Vegetable Ghee 1 KG", "different"),
+    (
+        "Lipton Yellow Label 2-in-1 Black Tea with Sugar, 10 Sachets x14g",
+        "Lipton Classic Milk Tea 3 in 1, Instant Tea with Milk & Sugar, 10 Sachets (10x18G)",
+        "different",
+    ),
+    (
+        "Pampers Premium Extra Care Pants, Size 4, 44 Diapers + Size 5, 40 Diapers",
+        "Pampers Premium Extra Care Pants, Size 4, 9-14kg, 44 Diapers",
+        "different",
+    ),
+    (
+        "Pampers Baby Dry Pants Diapers, size 5, 12-18 kg, 58 Baby Diapers",
+        "Pampers Baby Dry Pants Diapers, size 6, 16+ kg, 58 Baby Diapers",
+        "different",
+    ),
+    ("Almarai Milk Full-Fat Milk 6 x 1 Liter", "Almarai Full Fat Barista Milk ـ 1 L", "different"),
+    (
+        "Fairy Ultra Concentrated Dishwashing Liquid with Original Scent, 620ml + Fairy Lemon 620ml",
+        "Fairy Ultra Concentrated, Original Scent, Dish Wash Liquid 620 ML",
+        "different",
+    ),
+]
+
+
+def test_grocery_pairs_are_decided_without_asking():
+    for a, b, expected in GROCERY:
+        assert compare(extract_identity(a), extract_identity(b)) == expected, (a, b)
+
+
+def test_grocery_sizes_and_counts():
+    cases = {
+        "Almarai Milk PET Full Cream Milk 4 x 1 Liter": (4000, "ml"),
+        "Juhayna Full Cream Long Life Milk (UHT) - 2 Value Pack (6 x 1 Liter)": (12000, "ml"),
+        "Pepsi 250ml - plastic bottle, 12 pieces": (3000, "ml"),
+        "Lipton Ice Tea Infuse, Black Tea Peach, 8 Enveloped Teabags, 8x3.5G": (8, "pc"),
+        "Crystal Corn oil, 3.5 Liter": (3500, "ml"),
+        "Ariel Automatic Powder Detergent - Lavender Freshness - 9 KG": (9000, "g"),
+    }
+    for title, expected in cases.items():
+        i = extract_identity(title)
+        assert (i.unit_size, i.unit) == expected, title
+
+
+def test_categories():
+    from lo2ta.core.models import Category
+    from lo2ta.hub.matching import category_of
+
+    assert category_of(None, "Lipton Herbal Infusion, Mint, 20 Tea Bags") == Category.GROCERY
+    assert category_of(None, "Pampers Baby Dry Pants Diapers, size 5") == Category.GROCERY
+    assert category_of(None, "Finish Dishwasher Detergent Tablets 50 Tablets") == Category.GROCERY
+    assert category_of(None, "Nike mens Club Fleece Pull Over Hoody HOODIES") == Category.FASHION
+    assert category_of(None, "PUMA Men's PumaliteLow Boot") == Category.FASHION
+    assert category_of(None, "Levi's Men's XX Chino Slim Taper Pants") == Category.FASHION
+    assert category_of(None, "Sharp Split Air Conditioner 1.5 HP") == Category.APPLIANCES
+    # fashion is never matched across stores
+    assert extract_identity("adidas Men's Galaxy 7 Running Shoes IE3437").model is None

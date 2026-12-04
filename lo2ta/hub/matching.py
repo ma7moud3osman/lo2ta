@@ -227,8 +227,6 @@ _FAMILY = re.compile(
     r"|pixel\s?\d{1,2}a?(?:\s?pro)?)",
     re.I,
 )
-_SIZE = re.compile(r"(\d+(?:[.,]\d+)?)\s?(kg|كجم|كيلو|g|gm|جم|جرام|ml|مل|l|ltr|لتر)\b", re.I)
-_PACK = re.compile(r"(\d+)\s?(?:x|×|pcs|pieces|قطعة|حبة)\b", re.I)
 
 
 @dataclass
@@ -243,7 +241,8 @@ class Identity:
     network: str | None = None  # "5g" | "4g" (Galaxy A17 4G and 5G are different phones)
     sim: str | None = None  # "esim" (eSIM only) | "single" (one SIM, maybe + eSIM) | "dual"
     spec: str | None = None  # screen inches / horsepower: "55in", "1.5hp"
-    unit_size: int | None = None  # grams / ml (x pack)
+    unit_size: int | None = None  # grams / ml (x pack), or a count for unit "pc"
+    grocery: dict | None = None  # see lo2ta.hub.grocery
     unit: str | None = None  # "g" | "ml"
     extra: dict = field(default_factory=dict)
 
@@ -262,6 +261,7 @@ class Identity:
             "network": self.network,
             "sim": self.sim,
             "spec": self.spec,
+            "grocery": self.grocery,
         }
 
 
@@ -462,6 +462,11 @@ def extract_identity(title: str, brand_hint: str | None = None) -> Identity:
     if brand in ("redmi", "poco"):
         brand = "xiaomi"
     ident.brand = brand
+    category = category_of(None, title)
+    if category == Category.FASHION:
+        return ident  # fashion is never matched across stores (sizes/colours per page)
+    if category == Category.GROCERY:
+        return _grocery_identity(ident, title, brand_hint)
     if is_accessory(title) or _is_bundle(low):
         ident.extra["accessory"] = True
         return ident  # no model: never matched to a device or another store's accessory
@@ -509,27 +514,25 @@ def extract_identity(title: str, brand_hint: str | None = None) -> Identity:
         ident.region = "middle_east"
     elif any(w in low for w in LOCAL_SIGNS):
         ident.region = "local"
-    # Weights/volumes are for groceries; "5G"/"4G" on a phone is the network, not grams.
-    size = None
-    if not (ident.storage or ident.ram):
-        size = next(
-            (m for m in _SIZE.finditer(low) if not re.fullmatch(r"[2-5]g", m.group(0))), None
-        )
-    if size:
-        value = float(size.group(1).replace(",", "."))
-        unit = size.group(2).lower()
-        if unit in ("kg", "كجم", "كيلو"):
-            ident.unit_size, ident.unit = round(value * 1000), "g"
-        elif unit in ("l", "ltr", "لتر"):
-            ident.unit_size, ident.unit = round(value * 1000), "ml"
-        elif unit in ("ml", "مل"):
-            ident.unit_size, ident.unit = round(value), "ml"
-        else:
-            ident.unit_size, ident.unit = round(value), "g"
-        after = low[size.end() :]
-        pack = re.match(r"\s*[x×]\s?(\d+)\b", after) or _PACK.search(low)
-        if pack and ident.unit_size:
-            ident.unit_size *= int(pack.group(1))
+    # Uncategorised things without a model (oil, soap...) are compared like groceries.
+    if not (ident.model or ident.storage or ident.ram):
+        return _grocery_identity(ident, title, brand_hint)
+    return ident
+
+
+def _grocery_identity(ident: Identity, title: str, brand_hint: str | None) -> Identity:
+    from lo2ta.hub import grocery
+
+    hint = _norm(brand_hint) if brand_hint and brand_hint.lower() != "generic" else None
+    ident.brand = hint or grocery.brand_guess(title) or ident.brand
+    ident.color = None
+    low = grocery.normalise(title)
+    if _is_bundle(low) or re.search(
+        rf"\s(?:\+|plus)\s+(?:free\s+)?{re.escape(ident.brand or '-')}\b", low
+    ):
+        return ident  # "620ml + Fairy Lemon 620ml": a bundle is its own product
+    ident.unit_size, ident.unit = grocery.size_and_count(grocery.normalise(title))
+    ident.grocery = grocery.grocery_attributes(title, ident.brand)
     return ident
 
 
@@ -543,7 +546,11 @@ def compare(a: Identity, b: Identity) -> str:
     elif a.unit_size and b.unit_size:
         if a.unit_size != b.unit_size or a.unit != b.unit:
             return "different"
-        return "uncertain"  # same brand + size, product line unknown
+        if a.grocery and b.grocery:
+            from lo2ta.hub.grocery import compare_grocery
+
+            return compare_grocery(a.grocery, b.grocery)
+        return "different"  # no evidence it is the same thing
     else:
         return "different"
     uncertain = False
@@ -570,85 +577,203 @@ def _region_group(region: str | None) -> str | None:
     return "international" if region == "international" else "regional"
 
 
+CATEGORY_WORDS: list[tuple[Category, tuple[str, ...]]] = [
+    # Groceries first: "dishwasher tablets", "diaper pants" and "tea bags" are groceries.
+    (
+        Category.GROCERY,
+        (
+            "grocery",
+            "groceries",
+            "supermarket",
+            "food",
+            "beverage",
+            "snack",
+            "coffee",
+            "nescafe",
+            "tea",
+            "teabags",
+            "milk",
+            "yogurt",
+            "yoghurt",
+            "juice",
+            "cheese",
+            "ghee",
+            "rice",
+            "pasta",
+            "spaghetti",
+            "noodles",
+            "ramen",
+            "sugar",
+            "flour",
+            "detergent",
+            "softener",
+            "diaper",
+            "diapers",
+            "pampers",
+            "molfix",
+            "wipes",
+            "shampoo",
+            "soap",
+            "tissue",
+            "tissues",
+            "dishwashing",
+            "washing up",
+            "washing-up",
+            "bleach",
+            "toothpaste",
+            "dishwasher tablets",
+            "dishwasher salt",
+            "cooking oil",
+            "sunflower oil",
+            "corn oil",
+            "olive oil",
+            "mixed oil",
+            "soft drink",
+            "mineral water",
+            "biscuit",
+            "biscuits",
+            "chips",
+            "بقالة",
+            "سوبرماركت",
+            "لبن",
+            "شاي",
+            "قهوة",
+            "زيت",
+            "أرز",
+            "مكرونة",
+            "مسحوق",
+            "حفاضات",
+        ),
+    ),
+    (
+        Category.FASHION,
+        (
+            "fashion",
+            "clothing",
+            "apparel",
+            "footwear",
+            "shoe",
+            "shoes",
+            "sneaker",
+            "sneakers",
+            "trainer",
+            "trainers",
+            "boot",
+            "boots",
+            "sandal",
+            "sandals",
+            "slipper",
+            "slippers",
+            "flip flops",
+            "t-shirt",
+            "tshirt",
+            "t-shirts",
+            "shirt",
+            "shirts",
+            "polo",
+            "jeans",
+            "pants",
+            "trousers",
+            "chino",
+            "chinos",
+            "shorts",
+            "hoodie",
+            "hoody",
+            "hoodies",
+            "sweatshirt",
+            "sweatpants",
+            "joggers",
+            "jacket",
+            "coat",
+            "dress",
+            "skirt",
+            "blouse",
+            "abaya",
+            "hijab",
+            "scarf",
+            "socks",
+            "underwear",
+            "boxer",
+            "pajama",
+            "pyjama",
+            "handbag",
+            "backpack",
+            "ملابس",
+            "حذاء",
+            "قميص",
+            "بنطلون",
+            "فستان",
+            "عباية",
+            "تيشيرت",
+            "جاكيت",
+            "شنطة",
+        ),
+    ),
+    (
+        Category.APPLIANCES,
+        (
+            "appliance",
+            "appliances",
+            "refrigerator",
+            "fridge",
+            "freezer",
+            "washing machine",
+            "washer",
+            "dryer",
+            "air conditioner",
+            "conditioner",
+            "microwave",
+            "oven",
+            "cooker",
+            "heater",
+            "vacuum",
+            "dishwasher",
+            "blender",
+            "mixer",
+            "kettle",
+            "iron",
+            "fan",
+            "ثلاجة",
+            "غسالة",
+            "تكييف",
+            "بوتاجاز",
+            "سخان",
+        ),
+    ),
+    (
+        Category.ELECTRONICS,
+        (
+            "phone",
+            "smartphone",
+            "mobile",
+            "tablet",
+            "laptop",
+            "computer",
+            "electronics",
+            "tv",
+            "television",
+            "headphone",
+            "headphones",
+            "earbuds",
+            "watch",
+            "smartwatch",
+            "camera",
+            "console",
+            "موبايل",
+            "لابتوب",
+            "تلفزيون",
+        ),
+    ),
+]
+
+
 def category_of(hint: str | None, title: str) -> Category | None:
-    text = f"{hint or ''} {title}".lower()
-    rules = [
-        (
-            Category.FASHION,
-            (
-                "fashion",
-                "shoes",
-                "clothing",
-                "sneaker",
-                "shirt",
-                "dress",
-                "ملابس",
-                "حذاء",
-                "jeans",
-                "t-shirt",
-                "abaya",
-                "bag",
-            ),
-        ),
-        (
-            Category.GROCERY,
-            (
-                "grocer",
-                "supermarket",
-                "food",
-                "beverage",
-                "snack",
-                "coffee",
-                "detergent",
-                "diaper",
-                "بقالة",
-                "سوبرماركت",
-            ),
-        ),
-        (
-            Category.APPLIANCES,
-            (
-                "appliance",
-                "refrigerator",
-                "fridge",
-                "washing",
-                "washer",
-                "air condition",
-                "microwave",
-                "oven",
-                "cooker",
-                "heater",
-                "vacuum",
-                "dishwasher",
-                "blender",
-                "ثلاجة",
-                "غسالة",
-                "تكييف",
-            ),
-        ),
-        (
-            Category.ELECTRONICS,
-            (
-                "phone",
-                "mobile",
-                "tablet",
-                "laptop",
-                "computer",
-                "electronic",
-                "tv",
-                "television",
-                "headphone",
-                "earbuds",
-                "watch",
-                "camera",
-                "console",
-                "موبايل",
-                "لابتوب",
-            ),
-        ),
-    ]
-    for cat, words in rules:
-        if any(w in text for w in words):
+    text = _norm(f"{hint or ''} {title}")
+    for cat, words in CATEGORY_WORDS:
+        if any(
+            re.search(rf"(?<![a-z\u0600-\u06ff]){re.escape(w)}(?![a-z\u0600-\u06ff])", text)
+            for w in words
+        ):
             return cat
     return None
 
@@ -666,6 +791,7 @@ def identity_for_product(product: Product) -> Identity:
         network=v.get("network"),
         sim=v.get("sim"),
         spec=v.get("spec"),
+        grocery=v.get("grocery"),
         unit_size=product.unit_size,
         unit=product.unit,
     )
@@ -858,7 +984,7 @@ def record_match_answer(session: Session, user: User, listing_id: int, same: boo
 
 # Bump when extraction/compare rules change: existing products and waiting questions are then
 # re-decided with the new rules (see `run_due_jobs`). Admin answers always win.
-MATCHING_VERSION = 3
+MATCHING_VERSION = 4
 
 
 def rematch_all(session: Session, now: datetime) -> dict:
@@ -875,6 +1001,11 @@ def rematch_all(session: Session, now: datetime) -> dict:
             product.model = ident.model
             product.variant = {k: v for k, v in ident.attributes().items() if v}
             product.match_key = ident.key()
+            stats["products"] += 1
+        elif ident.grocery and not product.model:
+            product.brand = ident.brand
+            product.unit_size, product.unit = ident.unit_size, ident.unit
+            product.variant = {k: v for k, v in ident.attributes().items() if v}
             stats["products"] += 1
     session.flush()
     rows = session.scalars(
