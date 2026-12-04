@@ -43,13 +43,18 @@ def markup(buttons: list[list[dict]] | None) -> InlineKeyboardMarkup | None:
 
 async def send(bot, chat_id: int, reply: logic.Reply) -> None:
     kb = markup(reply.buttons)
-    if reply.photo_url and len(reply.text) <= 1024:
+    mode = "HTML" if reply.html else None
+    if reply.photo_url and _caption_len(reply) <= 1024:
         try:
-            await bot.send_photo(chat_id, reply.photo_url, caption=reply.text, reply_markup=kb)
+            await bot.send_photo(
+                chat_id, reply.photo_url, caption=reply.text, reply_markup=kb, parse_mode=mode
+            )
             return
         except BadRequest:
             pass  # bad/blocked image URL: fall back to text
-    await bot.send_message(chat_id, reply.text, reply_markup=kb, disable_web_page_preview=True)
+    await bot.send_message(
+        chat_id, reply.text, reply_markup=kb, disable_web_page_preview=True, parse_mode=mode
+    )
 
 
 def build_application(
@@ -111,7 +116,7 @@ def build_application(
                     await send(
                         context.bot,
                         msg.chat_id,
-                        logic.Reply(msg.text, msg.buttons, msg.photo_url),
+                        logic.Reply(msg.text, msg.buttons, msg.photo_url, msg.html),
                     )
                     msg.sent_at = clock()
                 except RetryAfter as e:
@@ -131,3 +136,9 @@ def build_application(
 
     app.job_queue.run_repeating(drain_outbox, interval=5, first=5, name="outbox")
     return app
+
+
+def _caption_len(reply) -> int:
+    from lo2ta.hub.display import visible_length
+
+    return visible_length(reply.text) if reply.html else len(reply.text)

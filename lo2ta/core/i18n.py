@@ -47,18 +47,8 @@ MESSAGES: dict[str, dict[str, str]] = {
         "en": "No results found for «{query}».",
         "ar": "لا توجد نتائج لـ «{query}».",
     },
-    "offers_header": {"en": "🛒 {title}", "ar": "🛒 {title}"},
-    "offer_line": {
-        "en": "{rank}. {store}{seller_note} — {price}{was}{stock}",
-        "ar": "{rank}. {store}{seller_note} — {price}{was}{stock}",
-    },
-    "was_price": {"en": " (was {was})", "ar": " (بدلًا من {was})"},
     "out_of_stock": {"en": " · out of stock", "ar": " · غير متوفر"},
     "third_party": {"en": " · third-party seller", "ar": " · بائع خارجي"},
-    "lowest_ever": {
-        "en": "Lowest price seen: {price} ({store}, {date})",
-        "ar": "أقل سعر تم رصده: {price} ({store}، {date})",
-    },
     "honesty_line": {
         "en": "Discount honesty: {score}/100 — {verdict}",
         "ar": "مصداقية الخصم: {score}/100 — {verdict}",
@@ -68,7 +58,6 @@ MESSAGES: dict[str, dict[str, str]] = {
     "verdict_fake": {"en": "likely fake", "ar": "غالبًا وهمي"},
     "verdict_no_history": {"en": "not enough history", "ar": "لا يوجد سجل كافٍ"},
     "btn_watch": {"en": "👁 Watch", "ar": "👁 تابع"},
-    "btn_open": {"en": "Open", "ar": "فتح"},
     "btn_history": {"en": "📈 History", "ar": "📈 سجل السعر"},
     # --- watch / target ------------------------------------------------------------------
     "watch_added": {
@@ -94,33 +83,96 @@ MESSAGES: dict[str, dict[str, str]] = {
         "en": "Your watchlist is empty. Send a product link to start.",
         "ar": "قائمة المتابعة فارغة. أرسل رابط منتج للبدء.",
     },
-    "watchlist_header": {"en": "👁 Your watchlist", "ar": "👁 قائمة المتابعة"},
-    "watch_item": {
-        "en": "{n}. {title}\n   Now: {best}{target}",
-        "ar": "{n}. {title}\n   الآن: {best}{target}",
-    },
     "watch_target": {"en": " · Target: {price}", "ar": " · المستهدف: {price}"},
     "no_price_yet": {"en": "no price yet", "ar": "لا يوجد سعر بعد"},
-    "btn_edit_target": {"en": "✏️ Target #{n}", "ar": "✏️ المستهدف #{n}"},
-    "btn_stop": {"en": "✖ Stop #{n}", "ar": "✖ إيقاف #{n}"},
     "ask_target": {
         "en": "Send the new target price in EGP for:\n{title}",
         "ar": "أرسل السعر المستهدف الجديد بالجنيه لـ:\n{title}",
     },
     "watch_stopped": {"en": "Stopped watching:\n{title}", "ar": "تم إيقاف متابعة:\n{title}"},
+    # --- product display (Telegram HTML; see lo2ta.hub.display) -------------------------
+    "card_specs": {"en": "Specs", "ar": "المواصفات"},
+    "card_prices": {"en": "Prices by store", "ar": "الأسعار في المتاجر"},
+    "card_price_line": {
+        "en": "{rank}. {store}{seller_note} — <b>{price}</b>{was}{stock}",
+        "ar": "{rank}. {store}{seller_note} — <b>{price}</b>{was}{stock}",
+    },
+    "card_lowest": {
+        "en": "Lowest price we recorded: {price} · {store} · {date}",
+        "ar": "أقل سعر سجّلناه: {price} · {store} · {date}",
+    },
+    "card_honesty": {
+        "en": "Discount honesty: {score}/100 — {verdict}",
+        "ar": "مصداقية الخصم: {score}/100 — {verdict}",
+    },
+    "card_honesty_none": {
+        "en": "Discount honesty: calculated after a few days of tracking",
+        "ar": "مصداقية الخصم: تُحسب بعد بضعة أيام من المتابعة",
+    },
+    "card_more_stores": {"en": "+ {n} more offers", "ar": "+ {n} عروض أخرى"},
+    "btn_open_best": {
+        "en": "🔗 Open the cheapest offer ({store})",
+        "ar": "🔗 افتح أرخص عرض ({store})",
+    },
+    "btn_open_store": {"en": "🔗 Open in {store}", "ar": "🔗 افتح في {store}"},
+    "btn_details": {"en": "Details", "ar": "التفاصيل"},
+    "btn_unwatch": {"en": "Stop watching", "ar": "إلغاء المتابعة"},
+    "btn_set_target": {"en": "🎯 Set alert price", "ar": "🎯 حدد سعر التنبيه"},
+    "list_item_price": {
+        "en": "Now: <b>{price}</b> — {store}",
+        "ar": "السعر الآن: <b>{price}</b> — {store}",
+    },
+    "list_item_target": {"en": "Alert price: {price}", "ar": "سعر التنبيه: {price}"},
+    "list_nav": {
+        "en": "<b>Your watchlist</b> · {count} products · page {page} of {pages}",
+        "ar": "<b>قائمة المتابعة</b> · {count} منتجًا · صفحة {page} من {pages}",
+    },
+    "btn_next": {"en": "Next ›", "ar": "‹ التالي"},
+    "btn_prev": {"en": "‹ Previous", "ar": "السابق ›"},
+    "spec_ram": {"en": "RAM", "ar": "الرام"},
+    "spec_storage": {"en": "Storage", "ar": "المساحة"},
+    "spec_color": {"en": "Colour", "ar": "اللون"},
+    "spec_network": {"en": "Network", "ar": "الشبكة"},
+    "spec_sim": {"en": "SIM", "ar": "الشريحة"},
+    "spec_size": {"en": "Size", "ar": "المقاس"},
+    "spec_version": {"en": "Version", "ar": "النسخة"},
+    "spec_condition": {"en": "Condition", "ar": "الحالة"},
+    "spec_weight": {"en": "Weight", "ar": "الوزن"},
+    "spec_volume": {"en": "Volume", "ar": "الحجم"},
+    "spec_count": {"en": "Quantity", "ar": "العدد"},
+    "region_international": {"en": "International (imported)", "ar": "دولية (مستوردة)"},
+    "region_middle_east": {"en": "Middle East", "ar": "الشرق الأوسط"},
+    "region_local": {"en": "Official, local warranty", "ar": "رسمية بضمان محلي"},
+    "sim_esim": {"en": "eSIM only", "ar": "eSIM فقط"},
+    "sim_single": {"en": "Single SIM", "ar": "شريحة واحدة"},
+    "sim_dual": {"en": "Dual SIM", "ar": "شريحتان"},
+    "cond_refurbished": {"en": "Refurbished", "ar": "مجدد"},
+    "unit_kg": {"en": "kg", "ar": "كجم"},
+    "unit_g": {"en": "g", "ar": "جم"},
+    "unit_l": {"en": "L", "ar": "لتر"},
+    "unit_ml": {"en": "ml", "ar": "مل"},
+    "unit_pc": {"en": "pieces", "ar": "قطعة"},
+    "unit_in": {"en": "inch", "ar": "بوصة"},
+    "unit_hp": {"en": "HP", "ar": "حصان"},
+    "unit_mm": {"en": "mm", "ar": "مم"},
     # --- alerts --------------------------------------------------------------------------
     "alert_target": {
-        "en": "🎯 Target reached!\n{title}\n\n{store}{seller_note}: {price}\nYour target: {target}",
-        "ar": "🎯 تم الوصول للسعر المستهدف!\n{title}\n\n{store}{seller_note}: {price}\n"
-        "السعر المستهدف: {target}",
+        "en": "🎯 <b>Your alert price was reached</b>\n\n<b>{title}</b>{specs}\n\n"
+        "Now: <b>{price}</b> — {store}{seller_note}\nYour alert price: {target}",
+        "ar": "🎯 <b>تم الوصول إلى سعر التنبيه</b>\n\n<b>{title}</b>{specs}\n\n"
+        "السعر الآن: <b>{price}</b> — {store}{seller_note}\nسعر التنبيه: {target}",
     },
     "alert_all_time_low": {
-        "en": "📉 New lowest price!\n{title}\n\n{store}{seller_note}: {price}\nPrevious lowest: {prev}",
-        "ar": "📉 أقل سعر جديد!\n{title}\n\n{store}{seller_note}: {price}\nأقل سعر سابق: {prev}",
+        "en": "📉 <b>New lowest price</b>\n\n<b>{title}</b>{specs}\n\n"
+        "Now: <b>{price}</b> — {store}{seller_note}\nPrevious lowest: {prev}",
+        "ar": "📉 <b>أقل سعر جديد</b>\n\n<b>{title}</b>{specs}\n\n"
+        "السعر الآن: <b>{price}</b> — {store}{seller_note}\nأقل سعر سابق: {prev}",
     },
     "alert_lo2ta": {
-        "en": "🔥 Lo2ta — {category}\n{title}\n\n{store}: {price}{was}\n{reason}\n{honesty}",
-        "ar": "🔥 لقطة — {category}\n{title}\n\n{store}: {price}{was}\n{reason}\n{honesty}",
+        "en": "🔥 <b>Lo2ta — {category}</b>\n\n<b>{title}</b>{specs}\n\n"
+        "Now: <b>{price}</b>{was} — {store}\n{reason}\n{honesty}",
+        "ar": "🔥 <b>لقطة — {category}</b>\n\n<b>{title}</b>{specs}\n\n"
+        "السعر الآن: <b>{price}</b>{was} — {store}\n{reason}\n{honesty}",
     },
     "reason_below_reference": {
         "en": "{pct}% below its usual price ({ref})",
@@ -135,12 +187,12 @@ MESSAGES: dict[str, dict[str, str]] = {
         "ar": "احتمال خطأ في التسعير: أقل من سعره المعتاد بنسبة {pct}% ({ref})",
     },
     "digest_header": {
-        "en": "🗞 Daily deals digest — {date}",
-        "ar": "🗞 ملخص العروض اليومي — {date}",
+        "en": "🗞 <b>Daily deals digest</b> · {date}",
+        "ar": "🗞 <b>ملخص العروض اليومي</b> · {date}",
     },
     "digest_item": {
-        "en": "• {title}\n  {store}{seller_note}: {price} — {pct}% below usual{atl}",
-        "ar": "• {title}\n  {store}{seller_note}: {price} — أقل من المعتاد بنسبة {pct}%{atl}",
+        "en": "<b>{n}. {title}</b>{specs}\n<b>{price}</b> — {store}{seller_note} · {pct}% below usual{atl}",
+        "ar": "<b>{n}. {title}</b>{specs}\n<b>{price}</b> — {store}{seller_note} · أقل من المعتاد بنسبة {pct}%{atl}",
     },
     "digest_atl": {"en": " · lowest ever", "ar": " · أقل سعر على الإطلاق"},
     "digest_empty": {

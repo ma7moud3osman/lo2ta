@@ -25,7 +25,16 @@ from lo2ta.core.models import (
     Watch,
 )
 from lo2ta.core.pricing import effective_price, history_days, lowest
-from lo2ta.hub.cards import enqueue, history, render_product_card, seller_note, store_name
+from lo2ta.hub.cards import (
+    enqueue,
+    enqueue_reply,
+    history,
+    known_third_party,
+    product_card,
+    store_name,
+    user_watch,
+)
+from lo2ta.hub.display import display_name, esc, link, spec_line
 
 MEANINGFUL_DROP = 0.03  # re-alert only when ≥3% below the last alerted price
 ATL_MIN_DAYS = 3  # lowest-ever needs at least this many days of history
@@ -114,12 +123,20 @@ def watch_alerts(
         for watch in watches:
             user = watch.user
             lang = user.language or "ar"
+            title = product.title or listing.title
+            specs = spec_line(title, product.brand, lang)
             common = dict(
-                title=(product.title or listing.title)[:200],
-                store=store_name(listing),
-                seller_note=seller_note(listing, lang),
+                title=esc(display_name(title, product.brand)),
+                specs=f"\n{esc(specs)}" if specs else "",
+                store=link(listing.url, store_name(listing)),
+                seller_note=known_third_party(listing, lang),
                 price=fmt_price(price, lang),
             )
+            open_label = t("btn_open_store", lang, store=store_name(listing))
+            buttons = [
+                [{"text": open_label, "url": listing.url}],
+                [{"text": t("btn_details", lang), "data": f"card:{product.id}"}],
+            ]
             target = watch.target_price_piasters
             if (
                 target
@@ -137,8 +154,9 @@ def watch_alerts(
                     session,
                     user.telegram_id,
                     t("alert_target", lang, target=fmt_price(target, lang), **common),
-                    [[{"text": t("btn_open", lang), "url": listing.url}]],
+                    buttons,
                     photo_url=listing.image_url,
+                    html=True,
                 )
                 log_alert(session, user.id, listing.id, AlertKind.TARGET_REACHED, price, now)
             elif is_atl and should_alert(
@@ -153,8 +171,9 @@ def watch_alerts(
                         prev=fmt_price(effective_price(prev_low), lang),
                         **common,
                     ),
-                    [[{"text": t("btn_open", lang), "url": listing.url}]],
+                    buttons,
                     photo_url=listing.image_url,
+                    html=True,
                 )
                 log_alert(session, user.id, listing.id, AlertKind.ALL_TIME_LOW, price, now)
 
@@ -188,9 +207,8 @@ def task_replies(
             user = session.scalar(select(User).where(User.telegram_id == chat_id))
             lang = (user.language if user else None) or "ar"
             if product is not None:
-                text, buttons = render_product_card(session, product, lang, now)
-                photo = next((lst.image_url for lst in product.listings if lst.image_url), None)
-                enqueue(session, chat_id, text, buttons, photo_url=photo)
+                watch = user_watch(session, user, product.id)
+                enqueue_reply(session, chat_id, product_card(session, product, lang, now, watch))
             else:
                 enqueue(session, chat_id, t("fetch_failed", lang))
         payload["replied"] = True

@@ -96,7 +96,10 @@ def test_add_link_then_card_then_watch_target(session):
     complete(session, task, offers, [task_replies])
     [card] = outbox(session)
     assert "Samsung Galaxy A16" in card.text and "10,899 ج.م" in card.text
-    assert card.buttons[0][0]["data"].startswith("watch:")
+    # image, short name, store link, open-store button first, then watch
+    assert '<a href="https://www.jumia.com.eg/galaxy-a16-mpg3850499.html">Jumia</a>' in card.text
+    assert card.buttons[0][0]["url"].startswith("https://www.jumia.com.eg/")
+    assert card.buttons[1][0]["data"].startswith("watch:")
     product = session.get(Product, task.payload["product_id"])
     assert product.brand == "samsung" and product.model == "galaxya16"
     # cross-store search queued in the other stores
@@ -107,8 +110,9 @@ def test_add_link_then_card_then_watch_target(session):
     [r] = logic.text_message(session, u, "١٠٬٠٠٠", state, NOW)
     assert "10,000 ج.م" in r.text
     assert session.scalars(select(Watch)).one().target_price_piasters == 1_000_000
-    [lst] = logic.watchlist(session, u, NOW)
-    assert "10,899" in lst.text and "10,000" in lst.text
+    item, nav = logic.watchlist(session, u, NOW)
+    assert "10,899" in item.text and "10,000" in item.text and "Galaxy A16" in item.text
+    assert item.buttons[0][0]["data"].startswith("card:") and "1 من 1" in nav.text
 
 
 def test_invalid_target_price(session):
@@ -143,7 +147,7 @@ def test_two_users_same_link_both_get_answers(session):
         [Offer(title="Samsung Galaxy A16 128GB", first_party=True, price_piasters=1_000_000)],
         [task_replies],
     )
-    assert sorted(m.chat_id for m in outbox(session) if "🛒" in m.text) == [1, 2]
+    assert sorted(m.chat_id for m in outbox(session) if m.html and "Galaxy A16" in m.text) == [1, 2]
 
 
 def test_admin_commands(session):
@@ -406,7 +410,9 @@ def test_cross_store_deal_held_until_admin_confirms(session):
 def test_daily_digest(session):
     u = f.user(session, tid=10)
     s = f.site(session)
-    lst = f.listing(session, s, f.product(session), seller_type=SellerType.THIRD_PARTY)
+    lst = f.listing(
+        session, s, f.product(session), seller_type=SellerType.THIRD_PARTY, seller_key="yalla tager"
+    )
     session.add(
         DealEvent(
             listing_id=lst.id,
@@ -594,12 +600,14 @@ def test_same_product_from_two_store_links_is_one_product(session):
     )
     assert t1.payload["product_id"] == t2.payload["product_id"]
     # Region stated on one side only ("Middle East Version") is not a conflict: no question.
-    assert not any(m.buttons and "same:" in m.buttons[0][0]["data"] for m in outbox(session))
+    assert not any(
+        m.buttons and "same:" in m.buttons[0][0].get("data", "") for m in outbox(session)
+    )
     product = session.get(Product, t1.payload["product_id"])
     from lo2ta.hub.cards import render_product_card
 
     card, _ = render_product_card(session, product, "ar", NOW)
-    assert "1. noon" in card and "2. Amazon Egypt" in card
+    assert card.index(">noon</a>") < card.index(">Amazon Egypt</a>")  # cheapest first
 
 
 def test_card_shows_one_row_per_store_page(session):

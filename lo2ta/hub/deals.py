@@ -30,7 +30,8 @@ from lo2ta.core.models import (
 )
 from lo2ta.core.pricing import effective_price, history_days, honesty, lowest
 from lo2ta.hub.alerts.service import log_alert, should_alert
-from lo2ta.hub.cards import enqueue, history, latest_obs, store_name
+from lo2ta.hub.cards import enqueue, history, known_third_party, latest_obs, store_name
+from lo2ta.hub.display import display_name, esc, fmt_date, link, spec_line
 from lo2ta.hub.matching import attach_listing
 from lo2ta.hub.scheduler.service import enqueue_page
 
@@ -274,6 +275,19 @@ def send_instant(session: Session, event: DealEvent, now: datetime) -> int:
             if event.honesty_score is not None
             else t("honesty_line", lang, score="—", verdict=t("verdict_no_history", lang))
         )
+        title = (listing.product.title if listing.product else "") or listing.title
+        brand = listing.product.brand if listing.product else None
+        specs = spec_line(title, brand, lang)
+        buttons = [
+            [{"text": t("btn_open_store", lang, store=store_name(listing)), "url": listing.url}]
+        ]
+        if listing.product_id:
+            buttons.append(
+                [
+                    {"text": t("btn_details", lang), "data": f"card:{listing.product_id}"},
+                    {"text": t("btn_watch", lang), "data": f"watch:{listing.product_id}"},
+                ]
+            )
         enqueue(
             session,
             user.telegram_id,
@@ -281,22 +295,16 @@ def send_instant(session: Session, event: DealEvent, now: datetime) -> int:
                 "alert_lo2ta",
                 lang,
                 category=category_name(event.category, lang) if event.category else "—",
-                title=(listing.product.title if listing.product else listing.title)[:200]
-                or listing.title[:200],
-                store=store_name(listing),
+                title=esc(display_name(title, brand)),
+                specs=f"\n{esc(specs)}" if specs else "",
+                store=link(listing.url, store_name(listing)),
                 price=fmt_price(event.price_piasters, lang),
-                was=t("was_price", lang, was=fmt_price(was, lang)) if was else "",
-                reason=_reason(event, lang, session),
+                was=f" <s>{fmt_price(was, lang)}</s>" if was and was > event.price_piasters else "",
+                reason=esc(_reason(event, lang, session)),
                 honesty=honesty_txt,
             ),
-            [
-                [
-                    {"text": t("btn_open", lang), "url": listing.url},
-                    {"text": t("btn_watch", lang), "data": f"watch:{listing.product_id}"},
-                ]
-            ]
-            if listing.product_id
-            else [[{"text": t("btn_open", lang), "url": listing.url}]],
+            buttons,
+            html=True,
             photo_url=listing.image_url,
         )
         sent += 1
@@ -348,29 +356,35 @@ def send_daily_digest(session: Session, now: datetime) -> int:
             for ev in best.values()
             if ev.category in (user.alert_categories or []) or ev.category is None
         ][:15]
-        lines = [t("digest_header", lang, date=now.strftime("%Y-%m-%d")), ""]
-        for ev in items:
+        lines = [t("digest_header", lang, date=fmt_date(now, lang)), ""]
+        for n, ev in enumerate(items, 1):
             listing = ev.listing
-            lines.append(
+            title = (listing.product.title if listing.product else "") or listing.title
+            brand = listing.product.brand if listing.product else None
+            specs = spec_line(title, brand, lang)
+            lines += [
                 t(
                     "digest_item",
                     lang,
-                    title=(listing.product.title if listing.product else listing.title)[:120]
-                    or listing.title[:120],
-                    store=store_name(listing),
-                    seller_note=t("third_party", lang)
-                    if listing.seller_type == SellerType.THIRD_PARTY
-                    else "",
+                    n=n,
+                    title=esc(display_name(title, brand)),
+                    specs=f"\n{esc(specs)}" if specs else "",
+                    store=link(listing.url, store_name(listing)),
+                    seller_note=known_third_party(listing, lang),
                     price=fmt_price(ev.price_piasters, lang),
                     pct=ev.discount_pct if ev.discount_pct is not None else "—",
                     atl=t("digest_atl", lang) if ev.all_time_low else "",
-                )
-            )
+                ),
+                "",
+            ]
         if not items:
             lines.append(t("digest_empty", lang))
         if new_stores:
-            lines += ["", t("new_stores", lang, stores=", ".join(c.domain for c in new_stores))]
-        enqueue(session, user.telegram_id, "\n".join(lines))
+            lines += [
+                "",
+                esc(t("new_stores", lang, stores=", ".join(c.domain for c in new_stores))),
+            ]
+        enqueue(session, user.telegram_id, "\n".join(lines).strip(), html=True)
         sent += 1
     for ev in best.values():
         ev.digested_at = now

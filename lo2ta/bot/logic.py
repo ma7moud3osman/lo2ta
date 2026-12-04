@@ -28,7 +28,14 @@ from lo2ta.core.models import (
     Worker,
 )
 from lo2ta.core.pricing import effective_price
-from lo2ta.hub.cards import latest_obs, product_rows, product_title, render_product_card
+from lo2ta.hub.cards import (
+    best_image,
+    latest_obs,
+    product_card,
+    product_rows,
+    product_title,
+    user_watch,
+)
 from lo2ta.hub.ingest import seller_key
 from lo2ta.hub.scheduler.service import enqueue_page
 from lo2ta.hub.settings_store import set_setting
@@ -43,6 +50,7 @@ class Reply:
     text: str
     buttons: list[list[dict]] | None = None
     photo_url: str | None = None
+    html: bool = False  # text is Telegram HTML (dynamic values escaped)
 
 
 @dataclass
@@ -126,8 +134,8 @@ def add_link(session: Session, user: User, url: str, now: datetime) -> list[Repl
         product_id = product.id
         obs = latest_obs(session, listing.id)
         if obs is not None and now - obs.observed_at < FRESH_ENOUGH:
-            text, buttons = render_product_card(session, product, lang, now)
-            return [Reply(text, buttons, listing.image_url)]
+            watch_row = user_watch(session, user, product.id)
+            return [product_card(session, product, lang, now, watch_row)]
     # New links get their product after the first fetch, by matching (lo2ta.hub.alerts).
     request_page(session, site.id, canonical, product_id, user.telegram_id, now)
     return [Reply(t("fetching", lang))]
@@ -276,45 +284,69 @@ def unwatch(session: Session, user: User, watch_id: int) -> list[Reply]:
     return [Reply(t("watch_stopped", user.language, title=product_title(w.product)[:200]))]
 
 
-def watchlist(session: Session, user: User, now: datetime) -> list[Reply]:
+LIST_PAGE = 5
+
+
+def watchlist(session: Session, user: User, now: datetime, page: int = 1) -> list[Reply]:
+    """One message per product (image, name, specs, price with store link), five per page,
+    then a page message with previous/next."""
+    from lo2ta.hub.display import display_name, esc, link, spec_line
+
     lang = user.language
     watches = session.scalars(
         select(Watch)
         .where(Watch.user_id == user.id, Watch.active.is_(True))
-        .order_by(Watch.created_at)
+        .order_by(Watch.created_at, Watch.id)
     ).all()
     if not watches:
         return [Reply(t("watchlist_empty", lang))]
-    lines = [t("watchlist_header", lang), ""]
-    buttons = []
-    for n, w in enumerate(watches, 1):
-        rows = product_rows(session, w.product, now)
-        best = fmt_price(rows[0].price, lang) if rows else t("no_price_yet", lang)
+    pages = (len(watches) + LIST_PAGE - 1) // LIST_PAGE
+    page = min(max(page, 1), pages)
+    replies = []
+    for n, w in enumerate(
+        watches[(page - 1) * LIST_PAGE : page * LIST_PAGE], (page - 1) * LIST_PAGE + 1
+    ):
+        product = w.product
+        title = product_title(product)
+        rows = product_rows(session, product, now)
+        lines = [f"<b>{n}. {esc(display_name(title, product.brand))}</b>"]
+        specs = spec_line(title, product.brand, lang)
+        if specs:
+            lines.append(esc(specs))
         if rows:
-            best += f" ({rows[0].listing.site.name})"
-        target = (
-            t("watch_target", lang, price=fmt_price(w.target_price_piasters, lang))
-            if w.target_price_piasters
-            else ""
-        )
-        lines.append(
-            t(
-                "watch_item",
-                lang,
-                n=n,
-                title=product_title(w.product)[:90],
-                best=best,
-                target=target,
+            store = link(rows[0].listing.url, rows[0].listing.site.name)
+            lines.append(
+                t("list_item_price", lang, price=fmt_price(rows[0].price, lang), store=store)
             )
-        )
-        buttons.append(
+        else:
+            lines.append(t("no_price_yet", lang))
+        if w.target_price_piasters:
+            lines.append(
+                t("list_item_target", lang, price=fmt_price(w.target_price_piasters, lang))
+            )
+        buttons = [
             [
-                {"text": t("btn_edit_target", lang, n=n), "data": f"target:{w.id}"},
-                {"text": t("btn_stop", lang, n=n), "data": f"unwatch:{w.id}"},
-                {"text": t("btn_history", lang), "data": f"hist:{w.product_id}"},
+                {"text": t("btn_details", lang), "data": f"card:{product.id}"},
+                {"text": t("btn_unwatch", lang), "data": f"unwatch:{w.id}"},
             ]
+        ]
+        replies.append(Reply("\n".join(lines), buttons, best_image(product, rows), html=True))
+    nav = []
+    # Telegram lays buttons left to right; in Arabic "next" sits on the left.
+    if page < pages:
+        nav.append({"text": t("btn_next", lang), "data": f"list:{page + 1}"})
+    if page > 1:
+        nav.append({"text": t("btn_prev", lang), "data": f"list:{page - 1}"})
+    if lang != "ar":
+        nav.reverse()
+    replies.append(
+        Reply(
+            t("list_nav", lang, count=len(watches), page=page, pages=pages),
+            [nav] if nav else None,
+            html=True,
         )
-    return [Reply("\n".join(lines), buttons)]
+    )
+    return replies
 
 
 # --- settings -------------------------------------------------------------------------------
@@ -374,6 +406,17 @@ def callback(session: Session, user: User, data: str, state: State, now: datetim
         return ask_target(session, user, int(arg), state, now)
     if action == "unwatch":
         return unwatch(session, user, int(arg))
+    if action == "list":
+        return watchlist(session, user, now, page=int(arg or 1))
+    if action == "card":
+        product = session.get(Product, int(arg))
+        if product is None:
+            return []
+        return [
+            product_card(
+                session, product, user.language, now, user_watch(session, user, product.id)
+            )
+        ]
     if action in ("lang", "shared"):
         return toggle(user, action)
     if action == "cat":

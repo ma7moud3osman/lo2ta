@@ -56,7 +56,9 @@ class TelegramApi:
                 ]
             }
         extra = {"reply_markup": markup} if markup else {}
-        if reply.photo_url and len(reply.text) <= 1024:
+        if reply.html:
+            extra["parse_mode"] = "HTML"
+        if reply.photo_url and _caption_len(reply) <= 1024:
             try:
                 self.call(
                     "sendPhoto", chat_id=chat_id, photo=reply.photo_url, caption=reply.text, **extra
@@ -78,7 +80,7 @@ def drain_outbox(session: Session, api: TelegramApi, now: datetime, limit: int =
         .limit(limit)
     ):
         try:
-            api.send(msg.chat_id, Reply(msg.text, msg.buttons, msg.photo_url))
+            api.send(msg.chat_id, Reply(msg.text, msg.buttons, msg.photo_url, msg.html))
             msg.sent_at = now
             sent += 1
         except httpx.TimeoutException as e:
@@ -124,3 +126,9 @@ def process_updates(session: Session, api: TelegramApi, now: datetime) -> int:
 
 def _name(frm: dict) -> str:
     return " ".join(x for x in (frm.get("first_name"), frm.get("last_name")) if x)
+
+
+def _caption_len(reply) -> int:
+    from lo2ta.hub.display import visible_length
+
+    return visible_length(reply.text) if reply.html else len(reply.text)

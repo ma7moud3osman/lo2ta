@@ -28,14 +28,11 @@ def enqueue(
     text: str,
     buttons: list[list[dict]] | None = None,
     photo_url: str | None = None,
+    html: bool = False,
 ) -> Outbox:
-    msg = Outbox(chat_id=chat_id, text=text[:4000], buttons=buttons, photo_url=photo_url)
+    msg = Outbox(chat_id=chat_id, text=text[:4000], buttons=buttons, photo_url=photo_url, html=html)
     session.add(msg)
     return msg
-
-
-def seller_note(listing: Listing, lang: str) -> str:
-    return t("third_party", lang) if listing.seller_type == SellerType.THIRD_PARTY else ""
 
 
 def store_name(listing: Listing) -> str:
@@ -114,28 +111,66 @@ def lowest_ever(session: Session, product: Product) -> tuple[PriceObservation, L
     return best
 
 
-def render_product_card(
-    session: Session, product: Product, lang: str, now: datetime
-) -> tuple[str, list[list[dict]]]:
+CARD_ROWS = 4
+
+
+def best_image(product: Product, rows: list[Row] | None = None) -> str | None:
+    for row in rows or []:
+        if row.listing.image_url:
+            return row.listing.image_url
+    return next((lst.image_url for lst in product.listings if lst.image_url), None)
+
+
+def known_third_party(listing: Listing, lang: str) -> str:
+    """Mark third-party sellers only when the seller is known (search pages don't say)."""
+    if listing.seller_type == SellerType.THIRD_PARTY and listing.seller_key:
+        return t("third_party", lang)
+    return ""
+
+
+def product_card(session: Session, product: Product, lang: str, now: datetime, watch=None):
+    """The product card: image, short name, specs, linked store prices, history, actions."""
+    from lo2ta.bot.logic import Reply
+    from lo2ta.hub.display import display_name, esc, fmt_date, link, spec_block
+
+    title = product_title(product)
     rows = product_rows(session, product, now)
-    lines = [t("offers_header", lang, title=product_title(product)[:200]), ""]
-    for i, row in enumerate(rows[:10], 1):
+    lines = [f"<b>{esc(display_name(title, product.brand))}</b>"]
+    specs = spec_block(title, product.brand, lang)
+    if specs:
+        lines += ["", f"<b>{t('card_specs', lang)}</b>", *specs]
+    lines += ["", f"<b>{t('card_prices', lang)}</b>"]
+    for i, row in enumerate(rows[:CARD_ROWS], 1):
         was = row.obs.was_price_piasters
         lines.append(
             t(
-                "offer_line",
+                "card_price_line",
                 lang,
                 rank=i,
-                store=store_name(row.listing),
-                seller_note=seller_note(row.listing, lang),
+                store=link(row.listing.url, store_name(row.listing)),
+                seller_note=known_third_party(row.listing, lang),
                 price=fmt_price(row.price, lang),
-                was=t("was_price", lang, was=fmt_price(was, lang)) if was else "",
+                was=f" <s>{fmt_price(was, lang)}</s>" if was and was > row.price else "",
                 stock=t("out_of_stock", lang) if row.obs.stock == StockStatus.OUT_OF_STOCK else "",
             )
         )
+    if len(rows) > CARD_ROWS:
+        lines.append(t("card_more_stores", lang, n=len(rows) - CARD_ROWS))
     if not rows:
         lines.append(t("no_price_yet", lang))
     lines.append("")
+    low = lowest_ever(session, product)
+    if low:
+        obs, listing = low
+        lines.append(
+            t(
+                "card_lowest",
+                lang,
+                price=fmt_price(effective_price(obs), lang),
+                store=esc(store_name(listing)),
+                date=fmt_date(obs.observed_at, lang),
+            )
+        )
     if rows:
         best = rows[0]
         others = [r.price for r in rows[1:] if r.obs.stock != StockStatus.OUT_OF_STOCK]
@@ -145,29 +180,55 @@ def render_product_card(
             now,
             cheapest_other=min(others) if others else None,
         )
-        score = "—" if h.score is None else h.score
-        lines.append(t("honesty_line", lang, score=score, verdict=t(f"verdict_{h.verdict}", lang)))
-    low = lowest_ever(session, product)
-    if low:
-        obs, listing = low
         lines.append(
-            t(
-                "lowest_ever",
-                lang,
-                price=fmt_price(effective_price(obs), lang),
-                store=store_name(listing),
-                date=obs.observed_at.strftime("%Y-%m-%d"),
-            )
+            t("card_honesty_none", lang)
+            if h.score is None
+            else t("card_honesty", lang, score=h.score, verdict=t(f"verdict_{h.verdict}", lang))
         )
-    buttons: list[list[dict]] = [
-        [
-            {"text": t("btn_watch", lang), "data": f"watch:{product.id}"},
-            {"text": t("btn_history", lang), "data": f"hist:{product.id}"},
-        ]
-    ]
+    buttons: list[list[dict]] = []
     if rows:
-        buttons.append([{"text": t("btn_open", lang), "url": rows[0].listing.url}])
-    return "\n".join(lines), buttons
+        buttons.append(
+            [
+                {
+                    "text": t("btn_open_best", lang, store=store_name(rows[0].listing)),
+                    "url": rows[0].listing.url,
+                }
+            ]
+        )
+    if watch is not None:
+        buttons.append(
+            [
+                {"text": t("btn_set_target", lang), "data": f"target:{watch.id}"},
+                {"text": t("btn_unwatch", lang), "data": f"unwatch:{watch.id}"},
+            ]
+        )
+    else:
+        buttons.append([{"text": t("btn_watch", lang), "data": f"watch:{product.id}"}])
+    buttons.append([{"text": t("btn_history", lang), "data": f"hist:{product.id}"}])
+    return Reply("\n".join(lines), buttons, best_image(product, rows), html=True)
+
+
+def render_product_card(
+    session: Session, product: Product, lang: str, now: datetime
+) -> tuple[str, list[list[dict]]]:
+    card = product_card(session, product, lang, now)
+    return card.text, card.buttons
+
+
+def user_watch(session: Session, user: User | None, product_id: int):
+    from lo2ta.core.models import Watch
+
+    if user is None:
+        return None
+    return session.scalar(
+        select(Watch).where(
+            Watch.user_id == user.id, Watch.product_id == product_id, Watch.active.is_(True)
+        )
+    )
+
+
+def enqueue_reply(session: Session, chat_id: int, reply) -> Outbox:
+    return enqueue(session, chat_id, reply.text, reply.buttons, reply.photo_url, reply.html)
 
 
 def user_lang(user: User | None) -> str:

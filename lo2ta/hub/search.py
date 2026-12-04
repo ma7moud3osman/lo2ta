@@ -27,7 +27,7 @@ from lo2ta.core.models import (
     User,
 )
 from lo2ta.core.pricing import effective_price
-from lo2ta.hub.cards import enqueue, render_product_card
+from lo2ta.hub.cards import enqueue, enqueue_reply, product_card, user_watch
 from lo2ta.hub.matching import attach_listing, extract_identity, is_accessory
 from lo2ta.hub.scheduler.service import enqueue_page
 
@@ -159,8 +159,8 @@ def complete_search(session: Session, search: Search, now: datetime) -> None:
     if search.product_id is not None:
         product = session.get(Product, search.product_id)
         session.refresh(product)
-        text, buttons = render_product_card(session, product, lang, now)
-        enqueue(session, search.chat_id, text, buttons)
+        card = product_card(session, product, lang, now, user_watch(session, user, product.id))
+        enqueue_reply(session, search.chat_id, card)
         return
     groups: dict[int, list[tuple[Listing, int]]] = {}
     for lid in search.listing_ids:
@@ -198,15 +198,15 @@ def complete_search(session: Session, search: Search, now: datetime) -> None:
 
 def pick_result(session: Session, user: User, listing_id: int, now: datetime):
     """User picked a search result: open its full card (fetches the product page for sellers)."""
-    from lo2ta.bot.logic import Reply, request_page
+    from lo2ta.bot.logic import request_page
 
     listing = session.get(Listing, listing_id)
     if listing is None or listing.product_id is None:
         return []
     product = session.get(Product, listing.product_id)
-    text, buttons = render_product_card(session, product, user.language, now)
+    card = product_card(session, product, user.language, now, user_watch(session, user, product.id))
     request_page(session, listing.site_id, listing.url, product.id, user.telegram_id, now)
-    return [Reply(text, buttons, listing.image_url)]
+    return [card]
 
 
 def link_followup(session: Session, product: Product, chat_id: int | None, now: datetime) -> None:

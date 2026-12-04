@@ -21,6 +21,9 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
 )
+from sqlalchemy import (
+    false as sa_false,
+)
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 from sqlalchemy.types import TypeDecorator
 
@@ -409,6 +412,8 @@ class Outbox(Base):
     buttons: Mapped[list | None] = mapped_column(JSON)
     # Optional photo URL sent with the text as caption.
     photo_url: Mapped[str | None] = mapped_column(String(1000))
+    # Text uses Telegram HTML (bold, links); every dynamic value in it is escaped.
+    html: Mapped[bool] = mapped_column(Boolean, default=False, server_default=sa_false())
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
     sent_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
     attempts: Mapped[int] = mapped_column(Integer, default=0)
