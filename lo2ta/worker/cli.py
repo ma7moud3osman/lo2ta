@@ -22,6 +22,8 @@ def main(argv: list[str] | None = None) -> None:
     args = p.parse_args(argv)
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+
+    logging.getLogger("httpx").setLevel(logging.WARNING)  # its URLs carry the bot token
     hub_url = os.environ.get("LO2TA_HUB_URL", "").strip()
     token = os.environ.get("LO2TA_WORKER_TOKEN", "").strip()
     if not token:

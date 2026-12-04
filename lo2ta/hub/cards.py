@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from lo2ta.core.i18n import fmt_price, t
+from lo2ta.core.i18n import fmt_number, fmt_price, t
 from lo2ta.core.models import (
     Listing,
     MatchStatus,
@@ -140,7 +140,16 @@ def product_card(session: Session, product: Product, lang: str, now: datetime, w
     if specs:
         lines += ["", f"<b>{t('card_specs', lang)}</b>", *specs]
     lines += ["", f"<b>{t('card_prices', lang)}</b>"]
-    for i, row in enumerate(rows[:CARD_ROWS], 1):
+    # One line per store (its cheapest offer); the rest are counted, not listed.
+    per_store: list = []
+    seen: set[str] = set()
+    for row in rows:
+        name = store_name(row.listing)
+        if name not in seen:
+            seen.add(name)
+            per_store.append(row)
+    shown = per_store[:CARD_ROWS]
+    for i, row in enumerate(shown, 1):
         was = row.obs.was_price_piasters
         lines.append(
             t(
@@ -150,12 +159,12 @@ def product_card(session: Session, product: Product, lang: str, now: datetime, w
                 store=link(row.listing.url, store_name(row.listing)),
                 seller_note=known_third_party(row.listing, lang),
                 price=fmt_price(row.price, lang),
-                was=f" <s>{fmt_price(was, lang)}</s>" if was and was > row.price else "",
+                was=t("card_was", lang, price=fmt_number(was)) if was and was > row.price else "",
                 stock=t("out_of_stock", lang) if row.obs.stock == StockStatus.OUT_OF_STOCK else "",
             )
         )
-    if len(rows) > CARD_ROWS:
-        lines.append(t("card_more_stores", lang, n=len(rows) - CARD_ROWS))
+    if len(rows) > len(shown):
+        lines.append(t("card_more_stores", lang, n=len(rows) - len(shown)))
     if not rows:
         lines.append(t("no_price_yet", lang))
     lines.append("")

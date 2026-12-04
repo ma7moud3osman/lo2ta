@@ -270,10 +270,16 @@ def ask_target(
     _await_target(state, w.id, now)
     return [
         Reply(
-            t("ask_target", user.language, title=product_title(w.product)[:200]),
+            t("ask_target", user.language, title=_short_name(w.product)),
             [[{"text": t("btn_no_target", user.language), "data": f"notarget:{w.id}"}]],
         )
     ]
+
+
+def _short_name(product) -> str:
+    from lo2ta.hub.display import display_name
+
+    return display_name(product_title(product), product.brand)
 
 
 def unwatch(session: Session, user: User, watch_id: int) -> list[Reply]:
@@ -281,7 +287,10 @@ def unwatch(session: Session, user: User, watch_id: int) -> list[Reply]:
     if w is None or w.user_id != user.id:
         return []
     w.active = False
-    return [Reply(t("watch_stopped", user.language, title=product_title(w.product)[:200]))]
+    from lo2ta.hub.display import display_name, esc
+
+    name = display_name(product_title(w.product), w.product.brand)
+    return [Reply(t("watch_stopped", user.language, title=esc(name)), html=True)]
 
 
 LIST_PAGE = 5

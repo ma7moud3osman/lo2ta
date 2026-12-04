@@ -89,17 +89,18 @@ MESSAGES: dict[str, dict[str, str]] = {
         "en": "Send the new target price in EGP for:\n{title}",
         "ar": "أرسل السعر المستهدف الجديد بالجنيه لـ:\n{title}",
     },
-    "watch_stopped": {"en": "Stopped watching:\n{title}", "ar": "تم إيقاف متابعة:\n{title}"},
+    "watch_stopped": {"en": "Stopped watching: {title}", "ar": "\u200fتم إيقاف متابعة: {title}"},
     # --- product display (Telegram HTML; see lo2ta.hub.display) -------------------------
     "card_specs": {"en": "Specs", "ar": "المواصفات"},
     "card_prices": {"en": "Prices by store", "ar": "الأسعار في المتاجر"},
     "card_price_line": {
         "en": "{rank}. {store}{seller_note} — <b>{price}</b>{was}{stock}",
-        "ar": "{rank}. {store}{seller_note} — <b>{price}</b>{was}{stock}",
+        "ar": "\u200f{rank}. {store}{seller_note}: <b>{price}</b>{was}{stock}",
     },
+    "card_was": {"en": " (was <s>{price}</s>)", "ar": " (بدلًا من <s>{price}</s>)"},
     "card_lowest": {
-        "en": "Lowest price we recorded: {price} · {store} · {date}",
-        "ar": "أقل سعر سجّلناه: {price} · {store} · {date}",
+        "en": "Lowest price we recorded: {price} at {store} on {date}",
+        "ar": "\u200fأقل سعر سجّلناه: {price} في {store} يوم {date}",
     },
     "card_honesty": {
         "en": "Discount honesty: {score}/100 — {verdict}",
@@ -289,11 +290,16 @@ def t(key: str, lang: str = "ar", **kwargs) -> str:
     return text.format(**kwargs) if kwargs else text
 
 
+def fmt_number(piasters: int) -> str:
+    """A price without the currency: '28,826'."""
+    pounds = piasters / 100
+    return f"{pounds:,.0f}" if pounds >= 100 or pounds == int(pounds) else f"{pounds:,.2f}"
+
+
 def fmt_price(piasters: int | None, lang: str = "ar") -> str:
     if piasters is None:
         return "—"
-    pounds = piasters / 100
-    num = f"{pounds:,.0f}" if pounds >= 100 or pounds == int(pounds) else f"{pounds:,.2f}"
+    num = fmt_number(piasters)
     return f"{num} {CURRENCY['ar']}" if lang == "ar" else f"EGP {num}"
 
 

@@ -32,6 +32,7 @@ def scheduler_loop(session_factory, stop: threading.Event) -> None:
 def serve(host: str = "0.0.0.0", port: int = 8000, with_bot: bool = True) -> None:
     load_env()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    logging.getLogger("httpx").setLevel(logging.WARNING)  # its URLs carry the bot token
     engine = make_engine()
     factory = make_session_factory(engine)
     app = create_app(factory, ingest_hooks=default_hooks())

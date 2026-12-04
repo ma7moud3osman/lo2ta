@@ -99,6 +99,7 @@ def cmd_tick(_args) -> None:
 
     load_env()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    logging.getLogger("httpx").setLevel(logging.WARNING)  # its URLs carry the bot token
     print(json.dumps(tick(make_session_factory(make_engine()))))
 
 
