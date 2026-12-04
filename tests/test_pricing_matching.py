@@ -312,6 +312,16 @@ def test_more_real_pairs():
 # Groceries and fashion, from ~2,700 real Amazon/noon/Jumia titles (2026-12-04).
 GROCERY = [
     (
+        "Persil Lavender Laundry Detergent Gel 2.6 KG",
+        "Persil Automatic Gel Detergent Lavender ( 26 Washloads ) 2.6kg",
+        "same",
+    ),
+    (
+        "Persil Automatic Gel Detergent Rose ( 26 Washloads ) - 2.6kg",
+        "Persil Automatic Gel Detergent Lavender ( 26 Washloads ) 2.6kg",
+        "different",
+    ),
+    (
         "Juhayna Carton Full Cream Milk Multipack 1 L Ultra Edge - 6 Pack, Save 10 LE",
         "Juhayna Full Cream Milk - 1L (Pack of 6)",
         "same",
