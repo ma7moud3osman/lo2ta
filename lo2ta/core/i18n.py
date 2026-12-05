@@ -196,10 +196,6 @@ MESSAGES: dict[str, dict[str, str]] = {
         "ar": "<b>{n}. {title}</b>{specs}\n<b>{price}</b> — {store}{seller_note} · أقل من المعتاد بنسبة {pct}%{atl}",
     },
     "digest_atl": {"en": " · lowest ever", "ar": " · أقل سعر على الإطلاق"},
-    "digest_empty": {
-        "en": "No notable real discounts today.",
-        "ar": "لا توجد خصومات حقيقية ملحوظة اليوم.",
-    },
     "new_stores": {
         "en": "New stores added automatically: {stores}",
         "ar": "متاجر جديدة أُضيفت تلقائيًا: {stores}",

@@ -356,6 +356,8 @@ def send_daily_digest(session: Session, now: datetime) -> int:
             for ev in best.values()
             if ev.category in (user.alert_categories or []) or ev.category is None
         ][:15]
+        if not items:
+            continue  # no deals, no message: the digest never says "nothing today"
         lines = [t("digest_header", lang, date=fmt_date(now, lang)), ""]
         for n, ev in enumerate(items, 1):
             listing = ev.listing
@@ -377,8 +379,6 @@ def send_daily_digest(session: Session, now: datetime) -> int:
                 ),
                 "",
             ]
-        if not items:
-            lines.append(t("digest_empty", lang))
         if new_stores:
             lines += [
                 "",
@@ -388,6 +388,7 @@ def send_daily_digest(session: Session, now: datetime) -> int:
         sent += 1
     for ev in best.values():
         ev.digested_at = now
-    for c in new_stores:
-        c.reported_at = now
+    if sent:  # new stores wait for the next digest that has deals
+        for c in new_stores:
+            c.reported_at = now
     return sent

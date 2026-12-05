@@ -436,8 +436,9 @@ def test_daily_digest(session):
     [msg] = outbox(session)
     assert msg.chat_id == u.telegram_id and "15%" in msg.text and "بائع خارجي" in msg.text
     assert "shop.eg" in msg.text
-    assert send_daily_digest(session, NOW + timedelta(hours=2)) == 1
-    assert "لا توجد" in outbox(session)[-1].text
+    # A day with no deals sends nothing at all.
+    assert send_daily_digest(session, NOW + timedelta(hours=2)) == 0
+    assert len(outbox(session)) == 1
 
 
 # --- store discovery -------------------------------------------------------------------------
