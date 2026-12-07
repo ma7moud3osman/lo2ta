@@ -128,7 +128,7 @@ class AlertKind(enum.StrEnum):
 class DealLevel(enum.StrEnum):
     INSTANT = "instant"  # sent at once to everyone subscribed to the category
     HELD = "held"  # would be instant, waiting for the admin to confirm a cross-store match
-    DIGEST = "digest"  # goes into the daily digest
+    DIGEST = "digest"  # a smaller deal; sent instantly like the rest (no daily digest any more)
 
 
 class CandidateStatus(enum.StrEnum):
@@ -437,6 +437,4 @@ DEFAULT_SETTINGS: dict[str, object] = {
     "residential_fallback_seconds": 3 * 60 * 60,
     # Lease length before an unfinished task returns to the queue.
     "lease_seconds": 10 * 60,
-    # Cairo hour (0-23) the daily digest is sent.
-    "digest_hour": 20,
 }

@@ -187,18 +187,13 @@ MESSAGES: dict[str, dict[str, str]] = {
         "en": "Possible pricing error: {pct}% below its usual price ({ref})",
         "ar": "احتمال خطأ في التسعير: أقل من سعره المعتاد بنسبة {pct}% ({ref})",
     },
-    "digest_header": {
-        "en": "🗞 <b>Daily deals digest</b> · {date}",
-        "ar": "🗞 <b>ملخص العروض اليومي</b> · {date}",
+    "reason_all_time_low": {
+        "en": "The lowest price we have recorded for it",
+        "ar": "أقل سعر سجّلناه لهذا المنتج",
     },
-    "digest_item": {
-        "en": "<b>{n}. {title}</b>{specs}\n<b>{price}</b> — {store}{seller_note} · {pct}% below usual{atl}",
-        "ar": "<b>{n}. {title}</b>{specs}\n<b>{price}</b> — {store}{seller_note} · أقل من المعتاد بنسبة {pct}%{atl}",
-    },
-    "digest_atl": {"en": " · lowest ever", "ar": " · أقل سعر على الإطلاق"},
     "new_stores": {
-        "en": "New stores added automatically: {stores}",
-        "ar": "متاجر جديدة أُضيفت تلقائيًا: {stores}",
+        "en": "New store added automatically: {stores}",
+        "ar": "متجر جديد أُضيف تلقائيًا: {stores}",
     },
     # --- matching ------------------------------------------------------------------------
     "confirm_match": {

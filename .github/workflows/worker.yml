@@ -1,6 +1,6 @@
 # Cloud half of Lo2ta (Supabase mode). Every 3 hours it:
 #   1. applies database migrations (safe to repeat),
-#   2. runs `tick`: periodic jobs (re-checks, deal scans, daily digest) and, only while the Mac
+#   2. runs `tick`: periodic jobs (re-checks, deal scans) and, only while the Mac
 #      bot is offline, answers waiting Telegram messages and sends queued alerts,
 #   3. works on fetch tasks that need no browser for up to 4 minutes.
 # Budget for a private repo (2,000 free minutes/month): 8 runs/day x ~7 billed minutes

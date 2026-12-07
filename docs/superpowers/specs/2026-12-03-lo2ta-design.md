@@ -15,7 +15,7 @@ A personal price-intelligence tool for the Egyptian e-commerce market. It:
 
 ## 2. Users & scope
 
-- **Who:** the owner plus a small circle of family and friends. Each person has their own watchlist and target prices. Deal discovery (instant alerts and the daily digest) is shared by everyone.
+- **Who:** the owner plus a small circle of family and friends. Each person has their own watchlist and target prices. Deal discovery (instant alerts) is shared by everyone.
 - **Later:** it may grow into a public product. Do not over-build for that now, but avoid decisions that block it (e.g. keep a `user_id` on all personal data).
 - **Categories, all four from the start:**
   - electronics and mobiles;
@@ -30,7 +30,7 @@ A personal price-intelligence tool for the Egyptian e-commerce market. It:
 3. Accept a **target price** per watched product and alert as soon as it is reached on any store.
 4. **Discover deals on its own** in the four categories:
    - instant alerts for strong deals only;
-   - one daily digest for the remaining good deals.
+   - ~~one daily digest for the remaining good deals~~ — removed 2026-12-07: every deal, smaller ones and third-party ones included, is sent the moment it is found; there is no daily digest.
 5. Grow the store list automatically. Discovering new Egyptian stores is part of the system, not a one-off manual list.
 
 ## 4. Non-goals (for now)
@@ -74,7 +74,7 @@ Oracle Cloud rejected the owner's card, so there is no always-on server. The own
 **GitHub Actions, every 3 hours** (private repo, ~1,700 of 2,000 free minutes a month):
 
 - applies migrations;
-- `lo2ta-hub tick`: runs the due jobs (re-checks, deal scans, daily digest). Only when the Mac heartbeat is older than 5 minutes, it also answers waiting Telegram messages and sends queued alerts. This keeps the two from polling Telegram at the same time;
+- `lo2ta-hub tick`: runs the due jobs (re-checks, deal scans). Only when the Mac heartbeat is older than 5 minutes, it also answers waiting Telegram messages and sends queued alerts. This keeps the two from polling Telegram at the same time;
 - a worker without a browser for about 4 minutes, then one more `tick` to send what it produced.
 
 **Routing:**
@@ -112,7 +112,7 @@ The builder finalises the list by checking which stores are live and reachable.
 
 - **Search:** run product searches through a self-hosted **SearXNG** on the hub (free, no API key). Collect Egyptian store domains not yet known: `.eg` domains, prices in EGP, or Egypt shipping.
 - **Shared links:** any store link a user sends the bot becomes a candidate.
-- **Testing a candidate:** run the generic adapter on it. If it extracts a valid price in EGP, add the store automatically and mention it in the next daily digest. If not, park it and list it for review.
+- **Testing a candidate:** run the generic adapter on it. If it extracts a valid price in EGP, add the store automatically and message the admin right away. If not, park it and list it for review.
 
 ### 7.3 Product matching across stores
 
@@ -267,7 +267,7 @@ It must work when the AI is absent.
 **Alerts:**
 
 - **Shared instant لقطة alerts** come only from first-party or trusted sellers.
-- Third-party deals can appear in the daily digest, with the warning.
+- Third-party deals are sent instantly too, marked «بائع خارجي» (2026-12-07).
 - Watchlist target alerts include third-party offers, with the warning.
 
 ### 7.12 Confirming discovered matches (owner decision)

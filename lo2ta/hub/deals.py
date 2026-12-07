@@ -1,8 +1,8 @@
 """Deal discovery (spec §7.5, §7.11, §7.12; plan phase 3).
 
 Flow: scan deals/category pages → evaluate each listing against its own history and other
-stores → on marketplaces, re-read the product page to learn the seller → shared instant alert
-(first-party/trusted sellers only), held for admin confirmation, or the daily digest.
+stores → on marketplaces, re-read the product page to learn the seller → an instant alert as soon
+as the deal is found (third-party sellers marked), or held until the admin confirms a match.
 """
 
 from datetime import datetime, timedelta
@@ -21,7 +21,6 @@ from lo2ta.core.models import (
     PriceObservation,
     SellerType,
     Site,
-    SiteCandidate,
     StockStatus,
     Task,
     TaskKind,
@@ -31,7 +30,7 @@ from lo2ta.core.models import (
 from lo2ta.core.pricing import effective_price, history_days, honesty, lowest
 from lo2ta.hub.alerts.service import log_alert, should_alert
 from lo2ta.hub.cards import enqueue, history, known_third_party, latest_obs, store_name
-from lo2ta.hub.display import display_name, esc, fmt_date, link, spec_line
+from lo2ta.hub.display import display_name, esc, link, spec_line
 from lo2ta.hub.matching import attach_listing
 from lo2ta.hub.scheduler.service import enqueue_page
 
@@ -197,23 +196,19 @@ def deal_hook(
         event = evaluate(session, listing, obs, category, now, history_from=origin)
         if event is None:
             continue
-        if event.level == DealLevel.DIGEST:
+        if listing.seller_type == SellerType.THIRD_PARTY and task.kind == TaskKind.FETCH_LISTING:
+            # Listing pages don't name the seller: read the product page first.
+            session.delete(event)
+            enqueue_page(
+                session,
+                listing.site_id,
+                listing.url,
+                now,
+                payload={"deal_check": category, "origin_listing_id": listing.id},
+                priority=SELLER_CHECK_PRIORITY,
+            )
             continue
-        if listing.seller_type == SellerType.THIRD_PARTY:
-            if task.kind == TaskKind.FETCH_LISTING:
-                # Listing pages don't name the seller: read the product page first.
-                session.delete(event)
-                enqueue_page(
-                    session,
-                    listing.site_id,
-                    listing.url,
-                    now,
-                    payload={"deal_check": category, "origin_listing_id": listing.id},
-                    priority=SELLER_CHECK_PRIORITY,
-                )
-            else:
-                event.level = DealLevel.DIGEST  # third-party sellers never get shared alerts
-            continue
+        # Every deal is sent as soon as it is found; third-party offers carry «بائع خارجي».
         if event.details.get("kind") == "below_others":
             other = session.get(Listing, event.details["other_listing_id"])
             # Any machine-made link between the two listings needs the admin first (§7.12).
@@ -234,6 +229,8 @@ def score_verdict(score: int) -> str:
 def _reason(event: DealEvent, lang: str, session: Session) -> str:
     kind = event.details.get("kind")
     ref = fmt_price(event.reference_piasters, lang)
+    if kind == "all_time_low":
+        return t("reason_all_time_low", lang)
     if kind == "price_error":
         return t("reason_price_error", lang, pct=event.discount_pct, ref=ref)
     if kind == "below_others":
@@ -258,8 +255,7 @@ def _subscribers(session: Session, category: str | None) -> list[User]:
 def send_instant(session: Session, event: DealEvent, now: datetime) -> int:
     listing = event.listing
     if not should_alert(session, None, listing.id, AlertKind.LO2TA, event.price_piasters):
-        event.level = DealLevel.DIGEST
-        return 0
+        return 0  # already alerted at this price
     obs = latest_obs(session, listing.id)
     sent = 0
     for user in _subscribers(session, event.category):
@@ -297,7 +293,7 @@ def send_instant(session: Session, event: DealEvent, now: datetime) -> int:
                 category=category_name(event.category, lang) if event.category else "—",
                 title=esc(display_name(title, brand)),
                 specs=f"\n{esc(specs)}" if specs else "",
-                store=link(listing.url, store_name(listing)),
+                store=link(listing.url, store_name(listing)) + known_third_party(listing, lang),
                 price=fmt_price(event.price_piasters, lang),
                 was=f" <s>{fmt_price(was, lang)}</s>" if was and was > event.price_piasters else "",
                 reason=esc(_reason(event, lang, session)),
@@ -326,69 +322,3 @@ def release_held(session: Session, listing: Listing, now: datetime) -> None:
     ):
         event.level = DealLevel.INSTANT
         send_instant(session, event, now)
-
-
-def send_daily_digest(session: Session, now: datetime) -> int:
-    since = now - timedelta(days=1)
-    events = session.scalars(
-        select(DealEvent)
-        .where(
-            DealEvent.created_at >= since,
-            DealEvent.digested_at.is_(None),
-            DealEvent.level == DealLevel.DIGEST,
-        )
-        .order_by(DealEvent.discount_pct.desc().nulls_last())
-    ).all()
-    best: dict[int, DealEvent] = {}
-    for ev in events:
-        if ev.listing_id not in best:
-            best[ev.listing_id] = ev
-    new_stores = session.scalars(
-        select(SiteCandidate).where(
-            SiteCandidate.status == "added", SiteCandidate.reported_at.is_(None)
-        )
-    ).all()
-    sent = 0
-    for user in _subscribers(session, None):
-        lang = user.language or "ar"
-        items = [
-            ev
-            for ev in best.values()
-            if ev.category in (user.alert_categories or []) or ev.category is None
-        ][:15]
-        if not items:
-            continue  # no deals, no message: the digest never says "nothing today"
-        lines = [t("digest_header", lang, date=fmt_date(now, lang)), ""]
-        for n, ev in enumerate(items, 1):
-            listing = ev.listing
-            title = (listing.product.title if listing.product else "") or listing.title
-            brand = listing.product.brand if listing.product else None
-            specs = spec_line(title, brand, lang)
-            lines += [
-                t(
-                    "digest_item",
-                    lang,
-                    n=n,
-                    title=esc(display_name(title, brand)),
-                    specs=f"\n{esc(specs)}" if specs else "",
-                    store=link(listing.url, store_name(listing)),
-                    seller_note=known_third_party(listing, lang),
-                    price=fmt_price(ev.price_piasters, lang),
-                    pct=ev.discount_pct if ev.discount_pct is not None else "—",
-                    atl=t("digest_atl", lang) if ev.all_time_low else "",
-                ),
-                "",
-            ]
-        if new_stores:
-            lines += [
-                "",
-                esc(t("new_stores", lang, stores=", ".join(c.domain for c in new_stores))),
-            ]
-        enqueue(session, user.telegram_id, "\n".join(lines).strip(), html=True)
-        sent += 1
-    for ev in best.values():
-        ev.digested_at = now
-    if sent:  # new stores wait for the next digest that has deals
-        for c in new_stores:
-            c.reported_at = now
-    return sent

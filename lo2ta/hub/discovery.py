@@ -4,7 +4,7 @@ Sources of candidate stores:
 - links users send from stores we don't know yet;
 - product searches through a self-hosted SearXNG on the hub (free, no API key).
 Each candidate is probed with the generic adapter; if it yields a valid EGP price the store is
-added automatically (reported in the next daily digest), otherwise it is parked for review.
+added automatically (the admin gets a message right away), otherwise it is parked for review.
 """
 
 import logging
@@ -103,12 +103,25 @@ def probe_hook(session: Session, task: Task, observations, now: datetime) -> Non
         candidate.status = CandidateStatus.ADDED
         candidate.checked_at = now
         site.active = True
+        _report_new_store(session, candidate, now)
     elif task.status in (TaskStatus.DONE, TaskStatus.FAILED) or task.attempts >= 2:
         candidate.status = CandidateStatus.PARKED
         candidate.reason = (task.last_error or "no EGP product data")[:500]
         candidate.checked_at = now
         site.active = False
         task.status = TaskStatus.FAILED
+
+
+def _report_new_store(session: Session, candidate: SiteCandidate, now: datetime) -> None:
+    from lo2ta.bot.logic import admin_id
+    from lo2ta.hub.cards import enqueue, user_lang
+
+    admin = admin_id()
+    if admin is None:
+        return
+    user = session.scalar(select(User).where(User.telegram_id == admin))
+    enqueue(session, admin, t("new_stores", user_lang(user), stores=candidate.domain))
+    candidate.reported_at = now
 
 
 def searxng_urls(query: str, base: str, client: httpx.Client | None = None) -> list[str]:

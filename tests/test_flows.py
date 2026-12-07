@@ -33,7 +33,7 @@ from lo2ta.core.models import (
 )
 from lo2ta.core.schemas import Offer
 from lo2ta.hub.alerts.service import task_replies, watch_alerts
-from lo2ta.hub.deals import deal_hook, evaluate, send_daily_digest
+from lo2ta.hub.deals import deal_hook, evaluate, send_instant
 from lo2ta.hub.discovery import probe_hook, run_discovery
 from lo2ta.hub.ingest import ingest_offers
 from lo2ta.hub.jobs import run_due_jobs
@@ -407,44 +407,35 @@ def test_cross_store_deal_held_until_admin_confirms(session):
     assert any(m.chat_id == 10 and "🔥" in m.text for m in outbox(session))
 
 
-def test_daily_digest(session):
+def test_smaller_third_party_deal_is_sent_instantly_and_marked(session):
     u = f.user(session, tid=10)
     s = f.site(session)
     lst = f.listing(
         session, s, f.product(session), seller_type=SellerType.THIRD_PARTY, seller_key="yalla tager"
     )
-    session.add(
-        DealEvent(
-            listing_id=lst.id,
-            category="electronics",
-            level=DealLevel.DIGEST,
-            price_piasters=90_000,
-            discount_pct=15,
-            created_at=NOW,
-        )
+    ev = DealEvent(
+        listing_id=lst.id,
+        category="electronics",
+        level=DealLevel.DIGEST,
+        price_piasters=90_000,
+        discount_pct=15,
+        details={"kind": "below_reference"},
+        created_at=NOW,
     )
-    session.add(
-        SiteCandidate(
-            domain="shop.eg",
-            example_url="https://shop.eg/p",
-            source="user",
-            status=CandidateStatus.ADDED,
-        )
-    )
+    session.add(ev)
     session.flush()
-    assert send_daily_digest(session, NOW + timedelta(hours=1)) == 1
+    assert send_instant(session, ev, NOW) == 1 and ev.sent_at
     [msg] = outbox(session)
     assert msg.chat_id == u.telegram_id and "15%" in msg.text and "بائع خارجي" in msg.text
-    assert "shop.eg" in msg.text
-    # A day with no deals sends nothing at all.
-    assert send_daily_digest(session, NOW + timedelta(hours=2)) == 0
-    assert len(outbox(session)) == 1
+    # The same price is not alerted twice.
+    assert send_instant(session, ev, NOW + timedelta(hours=1)) == 0
 
 
 # --- store discovery -------------------------------------------------------------------------
 
 
-def test_unknown_store_link_is_probed_with_generic_adapter(session):
+def test_unknown_store_link_is_probed_with_generic_adapter(session, monkeypatch):
+    monkeypatch.setenv("LO2TA_ADMIN_TELEGRAM_ID", "42")
     u = f.user(session)
     [r] = logic.text_message(session, u, "https://www.shop-example.eg/p/123", logic.State(), NOW)
     assert "جارٍ جلب" in r.text
@@ -453,8 +444,9 @@ def test_unknown_store_link_is_probed_with_generic_adapter(session):
     task = session.scalars(select(Task)).one()
     complete(session, task, [Offer(title="Thing", price_piasters=5000)], [probe_hook, task_replies])
     cand = session.scalars(select(SiteCandidate)).one()
-    assert cand.status == CandidateStatus.ADDED and site.active
-    assert "Thing" in outbox(session)[0].text
+    assert cand.status == CandidateStatus.ADDED and site.active and cand.reported_at
+    assert any("Thing" in m.text for m in outbox(session))
+    assert any(m.chat_id == 42 and "shop-example.eg" in m.text for m in outbox(session))
 
 
 def test_failed_probe_parks_store(session):
@@ -533,13 +525,11 @@ def test_dashboard_token_and_product_page(migrated_engine, monkeypatch):
     assert client.get("/d/bad.token.x").status_code == 403
 
 
-def test_jobs_run_once_per_interval_and_digest_by_cairo_hour(session):
-    ran = run_due_jobs(session, NOW)  # 14:00 Cairo
+def test_jobs_run_once_per_interval_and_no_daily_digest(session):
+    ran = run_due_jobs(session, NOW)
     assert {"schedule_watched", "deal_scan", "cleanup"} <= set(ran) and "digest" not in ran
     assert run_due_jobs(session, NOW + timedelta(minutes=1)) == []
-    evening = NOW + timedelta(hours=6, minutes=5)  # 20:05 Cairo
-    assert "digest" in run_due_jobs(session, evening)
-    assert "digest" not in run_due_jobs(session, evening + timedelta(hours=1))
+    assert "digest" not in run_due_jobs(session, NOW + timedelta(hours=6, minutes=5))
     assert session.scalars(select(Task).where(Task.kind == TaskKind.FETCH_LISTING)).first()
 
 

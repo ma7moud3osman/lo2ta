@@ -25,19 +25,13 @@ def _deal_scan(session: Session, now: datetime) -> None:
     schedule_deal_scans(session, now)
 
 
-def _digest(session: Session, now: datetime) -> None:
-    from lo2ta.hub.deals import send_daily_digest
-
-    send_daily_digest(session, now)
-
-
 def _discovery(session: Session, now: datetime) -> None:
     from lo2ta.hub.discovery import run_discovery
 
     run_discovery(session, now)
 
 
-# name -> (interval, function). The digest is time-of-day based, handled separately.
+# name -> (interval, function).
 JOBS: dict[str, tuple[timedelta, Callable[[Session, datetime], object]]] = {
     "schedule_watched": (timedelta(minutes=5), schedule_watched),
     "finalize_searches": (timedelta(minutes=2), _finalize_searches),
@@ -70,12 +64,4 @@ def run_due_jobs(session: Session, now: datetime) -> list[str]:
             fn(session, now)
             _mark(session, name, now)
             ran.append(name)
-    # Daily digest at a fixed Cairo time (default 20:00), once per Cairo day.
-    hour = int(get_setting(session, "digest_hour") or 20)
-    local = now.astimezone(CAIRO)
-    last = _last(session, "digest")
-    if local.hour >= hour and (last is None or last.astimezone(CAIRO).date() < local.date()):
-        _digest(session, now)
-        _mark(session, "digest", now)
-        ran.append("digest")
     return ran

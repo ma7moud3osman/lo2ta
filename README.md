@@ -1,8 +1,8 @@
 # Lo2ta (لقطة)
 
 Personal price-intelligence tool for Egyptian e-commerce. It tracks prices across stores,
-separates real discounts from fake ones, alerts on target prices and strong deals, and sends a
-daily digest — all through a Telegram bot, 100% free to run.
+separates real discounts from fake ones, alerts on target prices and sends every deal
+the moment it is found — all through a Telegram bot, 100% free to run.
 
 - Design: `docs/superpowers/specs/2026-12-03-lo2ta-design.md`
 - Phase 1 plan: `docs/superpowers/plans/2026-12-03-lo2ta-phase1-plan.md`
@@ -16,7 +16,7 @@ daily digest — all through a Telegram bot, 100% free to run.
                  └──────▲─────────────────────────────────▲─────────┘
                         │                                 │
    Mac (while awake, launchd)                     GitHub Actions (every 3 h)
-   · Telegram bot: instant replies                · migrate · jobs · digest
+   · Telegram bot: instant replies                · migrate · jobs
    · scheduler · dashboard                        · answers Telegram + sends alerts
    · worker: home IP + Google Chrome                only when the Mac bot is offline
      (Amazon, noon, Jumia)                         · worker without a browser
@@ -38,8 +38,9 @@ daily digest — all through a Telegram bot, 100% free to run.
 - **Honesty score:** compares the price with the store's *own observed* history (median of
   daily lows over 90/30 days), never with the claimed "was" price; penalises "was" prices that
   were never seen, pre-sale hikes, and prices not cheaper than other stores.
-- **Alerts:** target reached / new lowest price (personal, instant); لقطة (shared, instant,
-  first-party or trusted sellers only); everything else in the 20:00 digest.
+- **Alerts:** target reached / new lowest price (personal, instant); لقطة (shared, sent the
+  moment a deal is found; third-party sellers are marked). No daily digest (owner's decision
+  2026-12-07).
 
 ## Setup
 
