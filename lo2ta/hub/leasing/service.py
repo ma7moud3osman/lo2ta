@@ -63,7 +63,7 @@ def lease_task(
         select(Task, Site)
         .join(Site, Site.id == Task.site_id)
         .where(Task.status == TaskStatus.PENDING, Task.not_before <= now, Site.active.is_(True))
-        .order_by(Task.priority.desc(), Task.not_before)
+        .order_by(Task.priority.desc(), Task.not_before, Task.id)
         .limit(CANDIDATE_BATCH)
     )
     if adapters is not None:
