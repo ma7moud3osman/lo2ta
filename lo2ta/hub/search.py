@@ -127,12 +127,14 @@ def search_hook(
     search_id = (task.payload or {}).get("search_id")
     if not search_id:
         return
-    if task.status != TaskStatus.DONE:
-        # Searches are time-sensitive: a store that fails is skipped, not retried for hours.
-        task.status = TaskStatus.FAILED
     search = session.get(Search, search_id)
     if search is None or search.completed_at:
         return
+    if task.status != TaskStatus.DONE:
+        if search.watch_id and task.status == TaskStatus.PENDING:
+            return  # a search watch can wait: the store is retried later as usual
+        # Searches are time-sensitive: a store that fails is skipped, not retried for hours.
+        task.status = TaskStatus.FAILED
     search.tasks_done += 1
     kept = []
     limit = MAX_RESULTS_PER_STORE
@@ -236,6 +238,8 @@ def link_followup(session: Session, product: Product, chat_id: int | None, now: 
 
 
 SEARCH_TIMEOUT = timedelta(minutes=20)
+# Search watches are not waited on by anyone: give their store tasks until the next run.
+WATCH_SEARCH_TIMEOUT = timedelta(hours=5)
 
 
 def finalize_stale_searches(session: Session, now: datetime) -> int:
@@ -250,7 +254,8 @@ def finalize_stale_searches(session: Session, now: datetime) -> int:
             )
             if (task.payload or {}).get("search_id") == search.id
         ]
-        if open_tasks and now - search.created_at < SEARCH_TIMEOUT:
+        timeout = WATCH_SEARCH_TIMEOUT if search.watch_id else SEARCH_TIMEOUT
+        if open_tasks and now - search.created_at < timeout:
             continue
         for task in open_tasks:
             task.status = TaskStatus.FAILED

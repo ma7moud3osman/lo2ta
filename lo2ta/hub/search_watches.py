@@ -4,7 +4,7 @@ Every run re-searches each watch's queries silently on every store; results that
 title rules are sent to the owner when they are a real discount or cost at most the limit.
 """
 
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -24,6 +24,7 @@ from lo2ta.hub.cards import enqueue, history, latest_obs, user_lang
 
 MAX_PER_RUN = 8  # messages per watch per run; the rest follow on later runs
 RESULTS_PER_STORE = 40
+SPREAD = timedelta(minutes=3)  # between one query's store searches and the next
 
 
 def run_search_watches(session: Session, now: datetime) -> int:
@@ -32,7 +33,8 @@ def run_search_watches(session: Session, now: datetime) -> int:
     created = 0
     for watch in session.scalars(select(SearchWatch).where(SearchWatch.active.is_(True))):
         for query in watch.queries:
-            search = _create(session, query, None, None, now)
+            # Spread the run so stores (Amazon answers 503 to bursts) see one search at a time.
+            search = _create(session, query, None, None, now + SPREAD * created)
             if search is not None:
                 search.watch_id = watch.id
                 created += 1

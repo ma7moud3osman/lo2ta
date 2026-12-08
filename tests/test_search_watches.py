@@ -113,3 +113,22 @@ def test_results_below_the_minimum_price_are_skipped(session):
     session.add(search)
     session.flush()
     assert check_results(session, search, [lst.id], NOW) == 0
+
+
+def test_watch_search_waits_for_store_retries_instead_of_timing_out(session):
+    from datetime import timedelta
+
+    from lo2ta.core.models import TaskStatus
+    from lo2ta.hub.search import finalize_stale_searches
+
+    u = f.user(session, tid=10)
+    _watch(session, u)
+    f.site(session)
+    run_search_watches(session, NOW)
+    search = session.scalars(select(Search)).one()
+    task = next(t for t in session.scalars(select(Task)) if t.payload.get("search_id") == search.id)
+    task.status = TaskStatus.PENDING  # a failed fetch that will be retried
+    search_hook(session, task, [], NOW)
+    assert task.status == TaskStatus.PENDING and search.tasks_done == 0
+    assert finalize_stale_searches(session, NOW + timedelta(minutes=30)) == 0
+    assert finalize_stale_searches(session, NOW + timedelta(hours=6)) == 1

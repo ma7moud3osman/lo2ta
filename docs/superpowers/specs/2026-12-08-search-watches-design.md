@@ -12,7 +12,9 @@ product, and get a message only when something in it is worth buying.
   optional maximum price, an optional minimum price (skips small generic items such as cheap
   mice in a large-mouse watch), and an owner.
 - Every 6 hours each active watch re-runs its queries silently on every store (same search
-  tasks as the bot's search; no message about the search itself).
+  tasks as the bot's search; no message about the search itself), one query every 3 minutes
+  so stores are not hit in a burst. A store that fails is retried; the run's searches are
+  closed after 5 hours.
 - Each in-stock result that passes the title rules is sent to the owner when either:
   1. it is a real discount by its own price history (same honesty rules as deals: at least
      `DIGEST_MIN`% below usual with honesty ≥ `INSTANT_MIN_HONESTY`), or
