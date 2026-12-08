@@ -169,11 +169,21 @@ MESSAGES: dict[str, dict[str, str]] = {
         "ar": "📉 <b>أقل سعر جديد</b>\n\n<b>{title}</b>{specs}\n\n"
         "السعر الآن: <b>{price}</b> — {store}{seller_note}\nأقل سعر سابق: {prev}",
     },
-    "alert_lo2ta": {
-        "en": "🔥 <b>Lo2ta — {category}</b>\n\n<b>{title}</b>{specs}\n\n"
-        "Now: <b>{price}</b>{was} — {store}\n{reason}\n{honesty}",
-        "ar": "🔥 <b>لقطة — {category}</b>\n\n<b>{title}</b>{specs}\n\n"
-        "السعر الآن: <b>{price}</b>{was} — {store}\n{reason}\n{honesty}",
+    "alert_lo2ta_header": {
+        "en": "🔥 <b>Lo2ta — {category}</b>\n\n",
+        "ar": "🔥 <b>لقطة — {category}</b>\n\n",
+    },
+    "alert_watch_header": {
+        "en": "🔎 <b>Watching: {name}</b>\n\n",
+        "ar": "🔎 <b>متابعة: {name}</b>\n\n",
+    },
+    "alert_body": {
+        "en": "<b>{title}</b>{specs}\n\nNow: <b>{price}</b>{was} — {store}\n{reason}\n{honesty}",
+        "ar": "<b>{title}</b>{specs}\n\n\u200fالسعر الآن: <b>{price}</b>{was} — {store}\n{reason}\n{honesty}",
+    },
+    "reason_under_max": {
+        "en": "Under your limit ({max})",
+        "ar": "أقل من حدك ({max})",
     },
     "reason_below_reference": {
         "en": "{pct}% below its usual price ({ref})",

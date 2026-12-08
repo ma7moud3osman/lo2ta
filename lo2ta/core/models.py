@@ -123,6 +123,7 @@ class AlertKind(enum.StrEnum):
     TARGET_REACHED = "target_reached"
     ALL_TIME_LOW = "all_time_low"
     LO2TA = "lo2ta"  # shared instant deal alert
+    SEARCH_WATCH = "search_watch"  # a result of one of the user's search watches
 
 
 class DealLevel(enum.StrEnum):
@@ -339,8 +340,38 @@ class Search(Base):
     tasks_total: Mapped[int] = mapped_column(Integer, default=0)
     tasks_done: Mapped[int] = mapped_column(Integer, default=0)
     listing_ids: Mapped[list[int]] = mapped_column(JSON, default=list)
+    # Set when the search is a silent re-run of a search watch.
+    watch_id: Mapped[int | None] = mapped_column(
+        ForeignKey("search_watches.id", ondelete="CASCADE")
+    )
     completed_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+
+
+class SearchWatch(Base):
+    """Follow a whole kind of product (design: docs/superpowers/specs/2026-12-08-search-watches).
+
+    Results whose title passes the rules are sent when they are a real discount or cost at most
+    `max_price_piasters`.
+    """
+
+    __tablename__ = "search_watches"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    name: Mapped[str] = mapped_column(String(100))
+    queries: Mapped[list[str]] = mapped_column(JSON, default=list)
+    # Each group must match at least one of its words (lower-case, substring of the title).
+    require_any: Mapped[list[list[str]]] = mapped_column(JSON, default=list)
+    exclude: Mapped[list[str]] = mapped_column(JSON, default=list)
+    # Results cheaper than this are skipped (e.g. small generic mice in a large-mouse watch).
+    min_price_piasters: Mapped[int | None] = mapped_column(Integer)
+    max_price_piasters: Mapped[int | None] = mapped_column(Integer)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    last_run_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+
+    user: Mapped[User] = relationship()
 
 
 class MatchFeedback(Base):

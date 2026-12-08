@@ -11,7 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from lo2ta.adapters.registry import all_adapters, seed_sites
-from lo2ta.core.i18n import category_name, fmt_price, t
+from lo2ta.core.i18n import category_name, fmt_number, fmt_price, t
 from lo2ta.core.models import (
     AlertKind,
     DealEvent,
@@ -252,57 +252,71 @@ def _subscribers(session: Session, category: str | None) -> list[User]:
     return [u for u in users if category is None or category in (u.alert_categories or [])]
 
 
+def deal_message(
+    session: Session,
+    listing: Listing,
+    price: int,
+    lang: str,
+    header: str,
+    reason: str,
+    honesty_score: int | None,
+) -> tuple[str, list[list[dict]]]:
+    """Text and buttons of a deal alert: لقطة and search-watch alerts share this layout."""
+    obs = latest_obs(session, listing.id)
+    was = obs.was_price_piasters if obs else None
+    honesty_txt = (
+        t(
+            "honesty_line",
+            lang,
+            score=honesty_score,
+            verdict=t(f"verdict_{score_verdict(honesty_score)}", lang),
+        )
+        if honesty_score is not None
+        else t("card_honesty_none", lang)
+    )
+    title = (listing.product.title if listing.product else "") or listing.title
+    brand = listing.product.brand if listing.product else None
+    specs = spec_line(title, brand, lang)
+    buttons = [[{"text": t("btn_open_store", lang, store=store_name(listing)), "url": listing.url}]]
+    if listing.product_id:
+        buttons.append(
+            [
+                {"text": t("btn_details", lang), "data": f"card:{listing.product_id}"},
+                {"text": t("btn_watch", lang), "data": f"watch:{listing.product_id}"},
+            ]
+        )
+    text = header + t(
+        "alert_body",
+        lang,
+        title=esc(display_name(title, brand)),
+        specs=f"\n{esc(specs)}" if specs else "",
+        store=link(listing.url, store_name(listing)) + known_third_party(listing, lang),
+        price=fmt_price(price, lang),
+        was=t("card_was", lang, price=fmt_number(was)) if was and was > price else "",
+        reason=esc(reason),
+        honesty=honesty_txt,
+    )
+    return text, buttons
+
+
 def send_instant(session: Session, event: DealEvent, now: datetime) -> int:
     listing = event.listing
     if not should_alert(session, None, listing.id, AlertKind.LO2TA, event.price_piasters):
         return 0  # already alerted at this price
-    obs = latest_obs(session, listing.id)
     sent = 0
     for user in _subscribers(session, event.category):
         lang = user.language or "ar"
-        was = obs.was_price_piasters if obs else None
-        honesty_txt = (
-            t(
-                "honesty_line",
-                lang,
-                score=event.honesty_score,
-                verdict=t(f"verdict_{score_verdict(event.honesty_score)}", lang),
-            )
-            if event.honesty_score is not None
-            else t("honesty_line", lang, score="—", verdict=t("verdict_no_history", lang))
-        )
-        title = (listing.product.title if listing.product else "") or listing.title
-        brand = listing.product.brand if listing.product else None
-        specs = spec_line(title, brand, lang)
-        buttons = [
-            [{"text": t("btn_open_store", lang, store=store_name(listing)), "url": listing.url}]
-        ]
-        if listing.product_id:
-            buttons.append(
-                [
-                    {"text": t("btn_details", lang), "data": f"card:{listing.product_id}"},
-                    {"text": t("btn_watch", lang), "data": f"watch:{listing.product_id}"},
-                ]
-            )
-        enqueue(
+        category = category_name(event.category, lang) if event.category else "—"
+        text, buttons = deal_message(
             session,
-            user.telegram_id,
-            t(
-                "alert_lo2ta",
-                lang,
-                category=category_name(event.category, lang) if event.category else "—",
-                title=esc(display_name(title, brand)),
-                specs=f"\n{esc(specs)}" if specs else "",
-                store=link(listing.url, store_name(listing)) + known_third_party(listing, lang),
-                price=fmt_price(event.price_piasters, lang),
-                was=f" <s>{fmt_price(was, lang)}</s>" if was and was > event.price_piasters else "",
-                reason=esc(_reason(event, lang, session)),
-                honesty=honesty_txt,
-            ),
-            buttons,
-            html=True,
-            photo_url=listing.image_url,
+            listing,
+            event.price_piasters,
+            lang,
+            t("alert_lo2ta_header", lang, category=category),
+            _reason(event, lang, session),
+            event.honesty_score,
         )
+        enqueue(session, user.telegram_id, text, buttons, html=True, photo_url=listing.image_url)
         sent += 1
     log_alert(session, None, listing.id, AlertKind.LO2TA, event.price_piasters, now)
     event.sent_at = now

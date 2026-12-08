@@ -135,7 +135,12 @@ def search_hook(
         return
     search.tasks_done += 1
     kept = []
-    for obs in observations[: MAX_RESULTS_PER_STORE * 3]:
+    limit = MAX_RESULTS_PER_STORE
+    if search.watch_id:
+        from lo2ta.hub.search_watches import RESULTS_PER_STORE
+
+        limit = RESULTS_PER_STORE
+    for obs in observations[: limit * 3]:
         listing = session.get(Listing, obs.listing_id)
         if not _relevant(search.query, listing.title):
             continue
@@ -143,9 +148,13 @@ def search_hook(
             session, listing, ask_chat=search.chat_id, prefer_product_id=search.product_id
         )
         kept.append(listing.id)
-        if len(kept) >= MAX_RESULTS_PER_STORE:
+        if len(kept) >= limit:
             break
     search.listing_ids = [*search.listing_ids, *kept]
+    if search.watch_id:
+        from lo2ta.hub.search_watches import check_results
+
+        check_results(session, search, kept, now)
     if search.tasks_done >= search.tasks_total:
         complete_search(session, search, now)
 

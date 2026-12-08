@@ -25,6 +25,12 @@ def _deal_scan(session: Session, now: datetime) -> None:
     schedule_deal_scans(session, now)
 
 
+def _search_watches(session: Session, now: datetime) -> None:
+    from lo2ta.hub.search_watches import run_search_watches
+
+    run_search_watches(session, now)
+
+
 def _discovery(session: Session, now: datetime) -> None:
     from lo2ta.hub.discovery import run_discovery
 
@@ -36,6 +42,7 @@ JOBS: dict[str, tuple[timedelta, Callable[[Session, datetime], object]]] = {
     "schedule_watched": (timedelta(minutes=5), schedule_watched),
     "finalize_searches": (timedelta(minutes=2), _finalize_searches),
     "deal_scan": (timedelta(hours=6), _deal_scan),
+    "search_watches": (timedelta(hours=6), _search_watches),
     "discovery": (timedelta(hours=24), _discovery),
     "cleanup": (timedelta(hours=24), cleanup),
 }
