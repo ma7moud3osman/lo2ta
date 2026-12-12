@@ -148,3 +148,22 @@ def test_direct_database_worker(migrated_engine):
         assert s.scalars(select(PriceObservation)).one().price_piasters == 999_900
         assert s.scalars(select(Task)).one().status == TaskStatus.DONE
     assert run_once(hub, FakeFetcher(), ["btech"]) is False
+
+
+def test_parallel_loops_keep_browser_stores_on_the_first_loop(hub, monkeypatch):
+    import lo2ta.worker.runner as runner
+
+    seen = []
+
+    def fake_loop(client, fetcher, adapters, idle_sleep=60, max_seconds=None):
+        seen.append(list(adapters))
+        return 1
+
+    monkeypatch.setattr(runner, "run_loop", fake_loop)
+    names = usable_adapters(browser=True)
+    done = runner.run_parallel(hub[0], FakeFetcher(), names, 3, idle_sleep=0, max_seconds=1)
+    assert done == 3 and len(seen) == 3
+    browser_names = {n for n in names if runner.get_adapter(n).needs_browser}
+    assert browser_names  # e.g. Jumia, Ubuy, Raya
+    full = [s for s in seen if browser_names <= set(s)]
+    assert len(full) == 1 and all(not (browser_names & set(s)) for s in seen if s not in full)

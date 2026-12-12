@@ -25,6 +25,9 @@ from lo2ta.hub.cards import enqueue, history, latest_obs, user_lang
 MAX_PER_RUN = 8  # messages per watch per run; the rest follow on later runs
 RESULTS_PER_STORE = 40
 SPREAD = timedelta(minutes=3)  # between one query's store searches and the next
+# Below a person's own search (90) and watched-product checks (10), above deal scans (1): a watch
+# run is ~3,000 store searches and must never make other work wait behind it.
+WATCH_SEARCH_PRIORITY = 5
 
 
 def run_search_watches(session: Session, now: datetime) -> int:
@@ -34,7 +37,9 @@ def run_search_watches(session: Session, now: datetime) -> int:
     for watch in session.scalars(select(SearchWatch).where(SearchWatch.active.is_(True))):
         for query in watch.queries:
             # Spread the run so stores (Amazon answers 503 to bursts) see one search at a time.
-            search = _create(session, query, None, None, now + SPREAD * created)
+            search = _create(
+                session, query, None, None, now + SPREAD * created, priority=WATCH_SEARCH_PRIORITY
+            )
             if search is not None:
                 search.watch_id = watch.id
                 created += 1

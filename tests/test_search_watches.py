@@ -132,3 +132,20 @@ def test_watch_search_waits_for_store_retries_instead_of_timing_out(session):
     assert task.status == TaskStatus.PENDING and search.tasks_done == 0
     assert finalize_stale_searches(session, NOW + timedelta(minutes=30)) == 0
     assert finalize_stale_searches(session, NOW + timedelta(hours=6)) == 1
+
+
+def test_watch_searches_queue_below_a_persons_search(session):
+    from lo2ta.hub.search import SEARCH_PRIORITY, start_search
+    from lo2ta.hub.search_watches import WATCH_SEARCH_PRIORITY
+
+    u = f.user(session, tid=11)
+    _watch(session, u)
+    f.site(session)
+    run_search_watches(session, NOW)
+    start_search(session, u, "rapoo mt760", NOW)
+    by_search = {}
+    for task in session.scalars(select(Task)):
+        search = session.get(Search, task.payload["search_id"])
+        by_search.setdefault(search.watch_id is not None, set()).add(task.priority)
+    assert by_search == {True: {WATCH_SEARCH_PRIORITY}, False: {SEARCH_PRIORITY}}
+    assert WATCH_SEARCH_PRIORITY < 10 < SEARCH_PRIORITY  # below watched-product checks too

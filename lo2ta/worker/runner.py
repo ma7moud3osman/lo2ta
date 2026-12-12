@@ -1,6 +1,7 @@
 """Worker loop: lease a task from the hub, fetch + parse, report back (spec §7.1)."""
 
 import logging
+import threading
 import time
 
 import httpx
@@ -158,3 +159,34 @@ def run_loop(
             break
         sleep(idle_sleep)
     return done
+
+
+def run_parallel(
+    hub,
+    fetcher,
+    adapters: list[str],
+    threads: int,
+    idle_sleep: float = 60,
+    max_seconds: float | None = None,
+) -> int:
+    """`threads` loops over one hub and one fetcher (its per-host and per-platform spacing is
+    shared). Only the first loop may take browser stores: one browser is not shared across
+    threads. The others take plain-HTTP stores, so a long search-watch run finishes in time."""
+    if threads <= 1:
+        return run_loop(hub, fetcher, adapters, idle_sleep=idle_sleep, max_seconds=max_seconds)
+    http_only = [name for name in adapters if not get_adapter(name).needs_browser]
+    counts = [0] * threads
+
+    def loop(i: int, names: list[str]) -> None:
+        counts[i] = run_loop(hub, fetcher, names, idle_sleep=idle_sleep, max_seconds=max_seconds)
+
+    extra = [
+        threading.Thread(target=loop, args=(i, http_only), daemon=True, name=f"worker-{i}")
+        for i in range(1, threads)
+    ]
+    for t in extra:
+        t.start()
+    loop(0, adapters)
+    for t in extra:
+        t.join(timeout=idle_sleep + 120)
+    return sum(counts)

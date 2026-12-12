@@ -7,7 +7,7 @@ import sys
 
 from lo2ta.core.config import load_env
 from lo2ta.worker.fetcher import Fetcher, browser_available
-from lo2ta.worker.runner import DirectHub, HubClient, run_loop, run_once, usable_adapters
+from lo2ta.worker.runner import DirectHub, HubClient, run_once, run_parallel, usable_adapters
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -19,6 +19,12 @@ def main(argv: list[str] | None = None) -> None:
     run.add_argument("--max-minutes", type=float, help="stop after this long (GitHub Actions)")
     run.add_argument("--idle-sleep", type=float, default=60)
     run.add_argument("--no-browser", action="store_true")
+    run.add_argument(
+        "--threads",
+        type=int,
+        default=int(os.environ.get("LO2TA_WORKER_THREADS", "4")),
+        help="parallel task loops (only one uses the browser)",
+    )
     args = p.parse_args(argv)
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -44,8 +50,13 @@ def main(argv: list[str] | None = None) -> None:
             run_once(hub, fetcher, adapters)
         else:
             max_seconds = args.max_minutes * 60 if args.max_minutes else None
-            done = run_loop(
-                hub, fetcher, adapters, idle_sleep=args.idle_sleep, max_seconds=max_seconds
+            done = run_parallel(
+                hub,
+                fetcher,
+                adapters,
+                args.threads,
+                idle_sleep=args.idle_sleep,
+                max_seconds=max_seconds,
             )
             logging.info("worker finished; %d task(s) done", done)
     finally:

@@ -49,7 +49,12 @@ def _search_sites(session: Session) -> list[tuple[Site, object]]:
 
 
 def _create(
-    session: Session, query: str, chat_id: int | None, product_id: int | None, now: datetime
+    session: Session,
+    query: str,
+    chat_id: int | None,
+    product_id: int | None,
+    now: datetime,
+    priority: int = SEARCH_PRIORITY,
 ) -> Search | None:
     search = Search(query=query[:300], chat_id=chat_id, product_id=product_id, created_at=now)
     session.add(search)
@@ -62,7 +67,7 @@ def _create(
             now,
             kind=TaskKind.FETCH_LISTING,
             payload={"search_id": search.id},
-            priority=SEARCH_PRIORITY,
+            priority=priority,
         )
         if task is not None:
             search.tasks_total += 1
