@@ -6,7 +6,7 @@ the worker's job; adapters stay pure parsers so they can be tested on saved HTML
 
 import re
 from typing import ClassVar
-from urllib.parse import quote_plus, urljoin, urlsplit, urlunsplit
+from urllib.parse import quote, quote_plus, urljoin, urlsplit, urlunsplit
 
 from lo2ta.core.schemas import Offer
 
@@ -51,7 +51,14 @@ class Adapter:
     def search_url(self, query: str) -> str | None:
         if not self.search_path:
             return None
-        return self.base_url + self.search_path.format(q=quote_plus(query))
+        # In the path a space must be %20 ("/search/wd%20blue"); in the query string "+".
+        path, sep, rest = self.search_path.partition("?")
+        return (
+            self.base_url
+            + path.format(q=quote(query, safe=""))
+            + sep
+            + rest.format(q=quote_plus(query))
+        )
 
     def parse_listing(self, html: str, url: str) -> list[Offer]:
         """Parse a search results / category / deals page into offers (one per product)."""

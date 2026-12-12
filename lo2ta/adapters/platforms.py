@@ -240,3 +240,83 @@ class WooHtmlStore(HtmlCardStore):
     title_selectors = (".wd-entities-title a", ".woocommerce-loop-product__title", "h2 a", "h3 a")
     price_selectors = (".price ins .amount", ".price .amount")
     old_price_selectors = (".price del .amount",)
+
+
+_PRICE_TEXT = re.compile(
+    r"(?:EGP|LE|L\.E|E£|ج\.م\.?|جنيه)\s*(\d[\d,٬.]*)|(\d[\d,٬.]*)\s*(?:EGP|LE|L\.E|E£|ج\.م\.?|جنيه)",
+    re.I,
+)
+
+
+def _price_value(raw: str) -> int | None:
+    # "700,00" / "21.000,00" (decimal comma) vs "7,600" (thousands comma).
+    if re.fullmatch(r"\d{1,3}(?:\.\d{3})*,\d\d", raw):
+        raw = raw.replace(".", "").replace(",", ".")
+    return money_to_piasters(raw.rstrip(".,"))
+
+
+class LinkCardStore(GenericAdapter):
+    """Server-rendered shops with no stable card markup (custom Next.js sites): every link to a
+    product page (`product_href`) marks a card; the card is the largest element around it that
+    links to no other product, and its prices are the amounts written with a currency."""
+
+    generic = False
+    product_href: str = r"/products?/"
+    out_of_stock_words: tuple[str, ...] = ("out of stock", "sold out", "غير متوفر", "نفذت")
+
+    def parse_listing(self, html: str, url: str) -> list[Offer]:
+        tree = LexborHTMLParser(html)
+        pattern = re.compile(self.product_href)
+        offers, seen = [], set()
+        for link in tree.css("a[href]"):
+            href = self.canonical_url(self.abs_url(link.attributes.get("href") or ""))
+            if not pattern.search(href) or href in seen:
+                continue
+            card, node = None, link
+            while node.parent is not None and node.parent.tag != "body":
+                hrefs = {
+                    self.canonical_url(self.abs_url(a.attributes.get("href") or ""))
+                    for a in node.parent.css("a[href]")
+                }
+                if len({h for h in hrefs if pattern.search(h)}) > 1:
+                    break
+                node = node.parent
+                card = node
+            if card is None:
+                continue
+            amounts = [
+                v
+                for a, b in _PRICE_TEXT.findall(card.text(separator=" "))
+                if (v := _price_value(a or b)) and v >= MIN_PRICE
+            ]
+            if not amounts:
+                continue
+            seen.add(href)
+            heading = _first(card, "h1", "h2", "h3", "h4")
+            img_alt = card.css_first("img[alt]")
+            title = (
+                (heading.text(separator=" ").strip() if heading else "")
+                or link.attributes.get("title", "")
+                or (img_alt.attributes.get("alt", "") if img_alt else "")
+                or link.text(separator=" ").strip()
+            )
+            img = card.css_first("img")
+            text = card.text().lower()
+            price, top = min(amounts), max(amounts)
+            offers.append(
+                Offer(
+                    url=href,
+                    title=re.sub(r"\s+", " ", title).strip(),
+                    price_piasters=price,
+                    was_price_piasters=top if top > price else None,
+                    stock=StockStatus.OUT_OF_STOCK
+                    if any(w in text for w in self.out_of_stock_words)
+                    else StockStatus.UNKNOWN,
+                    image_url=(img.attributes.get("src") or img.attributes.get("data-src"))
+                    if img
+                    else None,
+                )
+            )
+        if not offers:
+            self.check_blocked(html)
+        return offers

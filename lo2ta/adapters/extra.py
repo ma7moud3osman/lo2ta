@@ -5,6 +5,8 @@ on it (spec §7.2: the list is finalised by checking which stores are reachable)
 from lo2ta.adapters.base import Adapter
 from lo2ta.adapters.generic import GenericAdapter
 from lo2ta.adapters.platforms import (
+    HtmlCardStore,
+    LinkCardStore,
     Magento2Store,
     OdooStore,
     OpenCartStore,
@@ -13,7 +15,7 @@ from lo2ta.adapters.platforms import (
     WooHtmlStore,
     WooStore,
 )
-from lo2ta.adapters.stores import ElnourAdapter, SigmaAdapter
+from lo2ta.adapters.stores import BtechAdapter, ElnourAdapter, SigmaAdapter
 
 
 def _store(
@@ -128,6 +130,60 @@ TECH_STORES: list[Adapter] = [
     _on(OdooStore, "gamma", "Gamma", "gammaegy.com"),
     _on(OdooStore, "quality_eg", "Quality Egypt", "qualityeg.com"),
     _on(PrestaShopStore, "compuscience", "Compuscience", "compuscience.com.eg"),
+    # Custom Next.js shops: product links + prices in the server-rendered HTML
+    _on(
+        LinkCardStore,
+        "build_tech",
+        "Build Technology",
+        "buildtechnology.net",
+        search_path="/search?q={q}",
+        product_href=r"/product/",
+    ),
+    _on(
+        LinkCardStore,
+        "pc_tech",
+        "PC Tech",
+        "pctech-eg.com",
+        search_path="/search?q={q}",
+        product_href=r"/products/",
+    ),
+    _on(
+        LinkCardStore,
+        "puzzle_tech",
+        "PuZzLe Technology",
+        "puzzle-technology.com",
+        search_path="/search/{q}",
+        product_href=r"/product/",
+    ),
+    _on(
+        LinkCardStore,
+        "trojan",
+        "Trojan Stores",
+        "trojanstores.com",
+        search_path="/search?q={q}",
+        product_href=r"/shop/",
+    ),
+    # Results drawn by the page's scripts: read in a real browser
+    _on(
+        LinkCardStore,
+        "saudi_tech",
+        "Saudi Technology",
+        "sauditechnolgy.com",
+        search_path="/search?q={q}",
+        product_href=r"/products/",
+        needs_browser=True,
+        wait_for_selector="a[href*='/products/']",
+    ),
+    _on(
+        LinkCardStore,
+        "star_computer",
+        "Star Computer Market",
+        "starcomputermarket.com",
+        search_path="/search?q={q}",
+        product_href=r"/products/",
+        needs_browser=True,
+        wait_for_selector=".product-price",
+    ),
     # Their own sites
     SigmaAdapter(),
     ElnourAdapter(),
@@ -138,9 +194,23 @@ TECH_STORES: list[Adapter] = [
 ADAPTERS: list[Adapter] = [
     GenericAdapter(),
     # Electronics & appliances
-    _store("btech", "B.TECH", "btech.com"),
+    BtechAdapter(),
     _on(Magento2Store, "two_b", "2B", "2b.com.eg", search_path="/en/catalogsearch/result/?q={q}"),
-    _store("raya", "Raya Shop", "rayashop.com"),
+    # Raya: Nuxt shop with partner sellers; results drawn by scripts (read in a browser).
+    _on(
+        HtmlCardStore,
+        "raya",
+        "Raya Shop",
+        "www.rayashop.com",
+        search_path="/en/search/{q}?search={q}",
+        needs_browser=True,
+        marketplace=True,
+        wait_for_selector="article.ProductCardPlpGrid",
+        card_selector="article.ProductCardPlpGrid",
+        title_selectors=(".ProductCardPlpGrid__Name",),
+        price_selectors=(".ProductCardPlpGrid__Price .text-primary-500",),
+        old_price_selectors=(".ProductCardPlpGrid__Price .line-through",),
+    ),
     # Dream 2000's Shopify search answers only under its /en/ locale (417 otherwise).
     _on(
         ShopifyStore,

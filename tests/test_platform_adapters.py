@@ -209,3 +209,57 @@ def test_sigma_keeps_the_product_id_in_links():
     assert sigma.canonical_url("https://www.sigma-computer.com/en/item?id=abc&utm=x") == (
         "https://sigma-computer.com/en/item?id=abc"
     )
+
+
+def test_btech_search_reads_the_streamed_react_data():
+    offers = all_adapters()["btech"].parse_listing(fixture("btech_search"), "")
+    assert len(offers) == 20
+    first = offers[0]
+    assert first.title == "Sandisk Creator Phone External SSD ,1 TB ,Blue"
+    assert (first.price_piasters, first.stock) == (1_023_000, StockStatus.IN_STOCK)
+    assert first.url == "https://btech.com/en/p/95867fa3-a740-4c56-94d5-843025ca8932"
+    assert first.image_url.startswith("https://media.btech.com/catalogs/")
+
+
+def test_link_card_store_reads_cards_without_stable_markup():
+    offers = all_adapters()["build_tech"].parse_listing(fixture("nextjs_cards_search"), "")
+    assert len(offers) == 27
+    first = offers[0]
+    assert first.title == "SSD GIGABYTE 256G"
+    assert first.price_piasters == 70_000  # "700,00 EGP": decimal comma
+    assert first.stock == StockStatus.OUT_OF_STOCK
+    assert first.url == "https://buildtechnology.net/product/ssd-gigabyte-256g"
+    sale = next(o for o in offers if o.title.startswith("WD Blue SN580"))
+    assert (sale.price_piasters, sale.was_price_piasters) == (174_900, 200_000)  # "1.749,00"
+
+
+RAYA_CARD = """<article class="ProductCardPlpGrid bg-white"><div class="ProductCardPlpGrid__Image">
+ <a href="/en/wd-blue-sn5000-nvme-ssd-2-tb-wds200t4b0e-25?from=search"><img alt="WD"
+ src="https://prod-fastly.rayashop.com/media/x.jpg"></a></div><a class="w-full" href="/en/wd-25">
+ <p class="ProductCardPlpGrid__Name">Western Digital Blue SN5000 NVMe SSD, 2 TB</p></a>
+ <div class="ProductCardPlpGrid__Price"><div><span class="currency text-primary-500">13,499
+ <span>EGP</span></span><span class="currency line-through">16,874 <span>EGP</span></span></div>
+ <span class="bg-red-50">- <span class="currency">3,375 <span>EGP</span></span></span></div>
+ <div>Takseety 874 EGP/ 36 mo</div></article>"""
+
+
+def test_raya_card_ignores_discount_and_instalment_amounts():
+    raya = all_adapters()["raya"]
+    [offer] = raya.parse_listing(f"<html><body>{RAYA_CARD}</body></html>", "")
+    assert offer.title == "Western Digital Blue SN5000 NVMe SSD, 2 TB"
+    assert (offer.price_piasters, offer.was_price_piasters) == (1_349_900, 1_687_400)
+    assert offer.url == "https://www.rayashop.com/en/wd-blue-sn5000-nvme-ssd-2-tb-wds200t4b0e-25"
+    assert raya.needs_browser and raya.marketplace
+
+
+def test_search_url_encodes_spaces_for_path_and_query():
+    adapters = all_adapters()
+    assert adapters["puzzle_tech"].search_url("wd blue") == (
+        "https://puzzle-technology.com/search/wd%20blue"
+    )
+    assert adapters["raya"].search_url("wd blue") == (
+        "https://www.rayashop.com/en/search/wd%20blue?search=wd+blue"
+    )
+    assert (
+        adapters["amazon_eg"].search_url("wd blue").startswith("https://www.amazon.eg/s?k=wd+blue")
+    )

@@ -112,3 +112,79 @@ class ElnourAdapter(GenericAdapter):
                 )
             )
         return offers
+
+
+_NEXT_PUSH = re.compile(r'self\.__next_f\.push\(\[1,"(.*?)"\]\)', re.S)
+
+
+def next_flight_data(html: str) -> str:
+    """The React Server Components payload a Next.js page streams into its HTML."""
+    out = []
+    for chunk in _NEXT_PUSH.findall(html):
+        try:
+            out.append(json.loads(f'"{chunk}"'))
+        except json.JSONDecodeError:
+            continue
+    return "".join(out)
+
+
+def json_objects_with(text: str, key: str):
+    """Every JSON object in `text` that contains `"key":` (decoded from its opening brace)."""
+    decoder = json.JSONDecoder()
+    needle = f'"{key}":'
+    seen = set()
+    for m in re.finditer(re.escape(needle), text):
+        start = text.rfind("{", 0, m.start())
+        while start != -1:
+            try:
+                obj, _ = decoder.raw_decode(text, start)
+            except json.JSONDecodeError:
+                start = text.rfind("{", 0, start)
+                continue
+            if isinstance(obj, dict) and key in obj and start not in seen:
+                seen.add(start)
+                yield obj
+            break
+
+
+class BtechAdapter(GenericAdapter):
+    """btech.com (Next.js): search results are in the page's streamed React data."""
+
+    name = "btech"
+    display_name = "B.TECH"
+    generic = False
+    domains = ("btech.com", "www.btech.com")
+    base_url = "https://btech.com"
+    search_path = "/en/s?q={q}"
+
+    def parse_listing(self, html: str, url: str) -> list[Offer]:
+        data = next_flight_data(html)
+        if not data:
+            self.check_blocked(html)
+            return []
+        offers, seen = [], set()
+        for item in json_objects_with(data, "offer_id"):
+            price_info = item.get("price") if isinstance(item.get("price"), dict) else None
+            slug = item.get("slug")
+            if not price_info or not slug or slug in seen:
+                continue
+            seen.add(slug)
+            price = money_to_piasters(price_info.get("final_price"))
+            base = money_to_piasters(price_info.get("base_price"))
+            if not price or price < MIN_PRICE:
+                continue
+            thumb = item.get("thumbnail_url")
+            offers.append(
+                Offer(
+                    url=f"{self.base_url}/en/p/{slug}",
+                    title=str(item.get("name") or ""),
+                    price_piasters=price,
+                    was_price_piasters=base if base and base > price else None,
+                    stock=StockStatus.IN_STOCK
+                    if item.get("is_in_stock")
+                    else StockStatus.OUT_OF_STOCK,
+                    image_url=f"https://media.btech.com/catalogs/{thumb}" if thumb else None,
+                    brand=item.get("brand") or None,
+                )
+            )
+        return offers
