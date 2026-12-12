@@ -47,10 +47,23 @@ class Adapter:
 
     # --- search / listing pages (cross-store search, deal discovery) -----------------------
     search_path: ClassVar[str | None] = None  # e.g. "/s?k={q}"
+    # Stores whose search matches the whole phrase only ("lexar nm790" and "nm790 1tb" find
+    # nothing, "nm790" does): send the first model word (letters + digits, not a capacity such
+    # as 1tb), else the full query.
+    search_model_words_only: ClassVar[bool] = False
 
     def search_url(self, query: str) -> str | None:
         if not self.search_path:
             return None
+        if self.search_model_words_only:
+            models = [
+                w
+                for w in query.split()
+                if re.search(r"\d", w)
+                and re.search(r"[a-z]", w, re.I)
+                and not re.fullmatch(r"\d+(?:gb|tb|g|t|mb|w|hz|mm|cm|m)", w, re.I)
+            ]
+            query = models[0] if models else query
         # In the path a space must be %20 ("/search/wd%20blue"); in the query string "+".
         path, sep, rest = self.search_path.partition("?")
         return (

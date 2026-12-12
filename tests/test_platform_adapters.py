@@ -263,3 +263,9 @@ def test_search_url_encodes_spaces_for_path_and_query():
     assert (
         adapters["amazon_eg"].search_url("wd blue").startswith("https://www.amazon.eg/s?k=wd+blue")
     )
+
+
+def test_phrase_only_store_gets_the_model_words():
+    elnour = all_adapters()["elnour"]
+    assert elnour.search_url("lexar nm790 1tb") == "https://elnour-tech.com/en/search?q=nm790"
+    assert elnour.search_url("nvme ssd") == "https://elnour-tech.com/en/search?q=nvme+ssd"

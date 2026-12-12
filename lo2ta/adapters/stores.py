@@ -77,6 +77,7 @@ class ElnourAdapter(GenericAdapter):
     domains = ("elnour-tech.com", "www.elnour-tech.com")
     base_url = "https://elnour-tech.com"
     search_path = "/en/search?q={q}"
+    search_model_words_only = True  # its search matches the whole phrase only
 
     def parse_listing(self, html: str, url: str) -> list[Offer]:
         node = LexborHTMLParser(html).css_first("script[data-page]")
