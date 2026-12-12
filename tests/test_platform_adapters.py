@@ -269,3 +269,23 @@ def test_phrase_only_store_gets_the_model_words():
     elnour = all_adapters()["elnour"]
     assert elnour.search_url("lexar nm790 1tb") == "https://elnour-tech.com/en/search?q=nm790"
     assert elnour.search_url("nvme ssd") == "https://elnour-tech.com/en/search?q=nvme+ssd"
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["Out of Stock", "Comming Soon", "Pre-Order", "Notify me when available", "أخبرني عند توفره"],
+)
+def test_cards_that_cannot_be_bought_now(text):
+    from lo2ta.adapters.platforms import not_available
+
+    assert not_available(f"Lexar NM790 1TB 8,499 EGP {text}")
+
+
+def test_in_stock_card_is_available_and_preorder_schema_is_not():
+    from lo2ta.adapters.jsonld import stock_from_availability
+    from lo2ta.adapters.platforms import not_available
+
+    assert not not_available("Lexar NM790 1TB 8,499 EGP Add to cart")
+    assert stock_from_availability("https://schema.org/PreOrder") == StockStatus.OUT_OF_STOCK
+    assert stock_from_availability("https://schema.org/BackOrder") == StockStatus.OUT_OF_STOCK
+    assert stock_from_availability("https://schema.org/InStock") == StockStatus.IN_STOCK

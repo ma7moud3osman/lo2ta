@@ -53,7 +53,9 @@ def stock_from_availability(value: str | None) -> StockStatus:
     v = value.lower()
     if "instock" in v or "limitedavailability" in v or "onlineonly" in v:
         return StockStatus.IN_STOCK
-    if "outofstock" in v or "soldout" in v or "discontinued" in v:
+    # Pre-order / back-order / pre-sale: not buyable now (owner's decision 2026-12-12).
+    not_now = ("outofstock", "soldout", "discontinued", "preorder", "backorder", "presale")
+    if any(word in v for word in not_now):
         return StockStatus.OUT_OF_STOCK
     return StockStatus.UNKNOWN
 

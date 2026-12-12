@@ -14,9 +14,12 @@ from lo2ta.core.models import (
     AlertKind,
     AlertLog,
     Listing,
+    PriceObservation,
     Search,
     SearchWatch,
     StockStatus,
+    Task,
+    TaskStatus,
 )
 from lo2ta.core.pricing import effective_price, honesty
 from lo2ta.hub.alerts.service import log_alert, should_alert
@@ -92,44 +95,78 @@ def _sent_this_run(session: Session, watch: SearchWatch) -> int:
 
 
 def check_results(session: Session, search: Search, listing_ids: list[int], now: datetime) -> int:
-    from lo2ta.hub.deals import deal_message
-
     watch = session.get(SearchWatch, search.watch_id)
     if watch is None or not watch.active:
         return 0
-    lang = user_lang(watch.user)
     sent = 0
     for listing_id in listing_ids:
         if watch.last_run_at and _sent_this_run(session, watch) >= MAX_PER_RUN:
             break
-        listing = session.get(Listing, listing_id)
-        if listing is None or not title_passes(watch, listing.title):
-            continue
-        obs = latest_obs(session, listing.id)
-        if obs is None or obs.stock == StockStatus.OUT_OF_STOCK:
-            continue
-        price = effective_price(obs)
-        if watch.min_price_piasters is not None and price < watch.min_price_piasters:
-            continue
-        if not should_alert(session, watch.user_id, listing.id, AlertKind.SEARCH_WATCH, price):
-            continue
-        why = _why(session, watch, listing, price, obs, now, lang)
-        if why is None:
-            continue
-        reason, score = why
-        text, buttons = deal_message(
-            session,
-            listing,
-            price,
-            lang,
-            t("alert_watch_header", lang, name=watch.name),
-            reason,
-            score,
-        )
-        enqueue(
-            session, watch.user.telegram_id, text, buttons, html=True, photo_url=listing.image_url
-        )
-        log_alert(session, watch.user_id, listing.id, AlertKind.SEARCH_WATCH, price, now)
-        session.flush()
-        sent += 1
+        sent += _consider(session, watch, listing_id, now)
     return sent
+
+
+def stock_check_hook(
+    session: Session, task: Task, observations: list[PriceObservation], now: datetime
+) -> None:
+    """A product page read because a search page left its stock unknown: send the watch's
+    message only if the page confirms it can be bought now."""
+    watch_id = (task.payload or {}).get("watch_check")
+    if not watch_id or task.status != TaskStatus.DONE:
+        return
+    watch = session.get(SearchWatch, watch_id)
+    if watch is None or not watch.active:
+        return
+    for obs in observations:
+        _consider(session, watch, obs.listing_id, now, confirm=False)
+
+
+def _consider(
+    session: Session, watch: SearchWatch, listing_id: int, now: datetime, confirm: bool = True
+) -> int:
+    """Send the message for one result if it is worth it and confirmed buyable now (owner's
+    decision 2026-12-12: never out-of-stock, pre-order or "coming soon"). A result whose stock
+    the search page did not show is checked on its product page first (`confirm`)."""
+    from lo2ta.hub.deals import SELLER_CHECK_PRIORITY, deal_message
+    from lo2ta.hub.scheduler.service import enqueue_page
+
+    listing = session.get(Listing, listing_id)
+    if listing is None or not title_passes(watch, listing.title):
+        return 0
+    obs = latest_obs(session, listing.id)
+    if obs is None or obs.stock == StockStatus.OUT_OF_STOCK:
+        return 0
+    lang = user_lang(watch.user)
+    price = effective_price(obs)
+    if watch.min_price_piasters is not None and price < watch.min_price_piasters:
+        return 0
+    if not should_alert(session, watch.user_id, listing.id, AlertKind.SEARCH_WATCH, price):
+        return 0
+    why = _why(session, watch, listing, price, obs, now, lang)
+    if why is None:
+        return 0
+    if obs.stock != StockStatus.IN_STOCK:
+        if confirm:
+            enqueue_page(
+                session,
+                listing.site_id,
+                listing.url,
+                now,
+                payload={"watch_check": watch.id},
+                priority=SELLER_CHECK_PRIORITY,
+            )
+        return 0
+    reason, score = why
+    text, buttons = deal_message(
+        session,
+        listing,
+        price,
+        lang,
+        t("alert_watch_header", lang, name=watch.name),
+        reason,
+        score,
+    )
+    enqueue(session, watch.user.telegram_id, text, buttons, html=True, photo_url=listing.image_url)
+    log_alert(session, watch.user_id, listing.id, AlertKind.SEARCH_WATCH, price, now)
+    session.flush()
+    return 1

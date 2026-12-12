@@ -95,7 +95,10 @@ def watch_alerts(
     session: Session, task: Task, observations: list[PriceObservation], now: datetime
 ) -> None:
     for obs in observations:
-        if obs.stock == StockStatus.OUT_OF_STOCK:
+        # Only offers confirmed buyable now (owner's decision 2026-12-12): no out-of-stock,
+        # pre-order or "coming soon", and no unknown stock from a search page (the watched
+        # product's own page is re-read every ~2 h and confirms it).
+        if obs.stock != StockStatus.IN_STOCK:
             continue
         listing = session.get(Listing, obs.listing_id)
         if listing.product_id is None or listing.match_status == MatchStatus.UNCERTAIN:

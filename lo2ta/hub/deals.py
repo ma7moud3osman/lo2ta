@@ -196,8 +196,12 @@ def deal_hook(
         event = evaluate(session, listing, obs, category, now, history_from=origin)
         if event is None:
             continue
-        if listing.seller_type == SellerType.THIRD_PARTY and task.kind == TaskKind.FETCH_LISTING:
-            # Listing pages don't name the seller: read the product page first.
+        unconfirmed = listing.seller_type == SellerType.THIRD_PARTY or obs.stock != (
+            StockStatus.IN_STOCK
+        )
+        if unconfirmed and task.kind == TaskKind.FETCH_LISTING:
+            # Listing pages don't name the seller, and some don't show the stock: read the
+            # product page first (only offers confirmed buyable now are sent, 2026-12-12).
             session.delete(event)
             enqueue_page(
                 session,
@@ -207,6 +211,9 @@ def deal_hook(
                 payload={"deal_check": category, "origin_listing_id": listing.id},
                 priority=SELLER_CHECK_PRIORITY,
             )
+            continue
+        if obs.stock != StockStatus.IN_STOCK:
+            session.delete(event)  # the product page did not confirm it can be bought now
             continue
         # Every deal is sent as soon as it is found; third-party offers carry «بائع خارجي».
         if event.details.get("kind") == "below_others":

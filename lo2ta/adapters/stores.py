@@ -9,7 +9,7 @@ from selectolax.lexbor import LexborHTMLParser
 
 from lo2ta.adapters.base import money_to_piasters
 from lo2ta.adapters.generic import GenericAdapter
-from lo2ta.adapters.platforms import MIN_PRICE, _last_amount
+from lo2ta.adapters.platforms import MIN_PRICE, _last_amount, not_available
 from lo2ta.core.models import StockStatus
 from lo2ta.core.schemas import Offer
 
@@ -47,7 +47,6 @@ class SigmaAdapter(GenericAdapter):
                 continue
             img = card.css_first("img")
             src = (img.attributes.get("srcset") or img.attributes.get("src") or "") if img else ""
-            text = card.text().lower()
             offers.append(
                 Offer(
                     url=self.canonical_url(self.abs_url_keep(link.attributes["href"])),
@@ -55,7 +54,7 @@ class SigmaAdapter(GenericAdapter):
                     price_piasters=price,
                     was_price_piasters=old if old and old > price else None,
                     stock=StockStatus.OUT_OF_STOCK
-                    if "out of stock" in text
+                    if not_available(card.text())
                     else StockStatus.IN_STOCK,
                     image_url=src.split(" ")[0] or None,
                 )

@@ -6,5 +6,6 @@ def default_hooks():
     from lo2ta.hub.deals import deal_hook
     from lo2ta.hub.discovery import probe_hook
     from lo2ta.hub.search import search_hook
+    from lo2ta.hub.search_watches import stock_check_hook
 
-    return [probe_hook, task_replies, watch_alerts, search_hook, deal_hook]
+    return [probe_hook, task_replies, watch_alerts, search_hook, deal_hook, stock_check_hook]

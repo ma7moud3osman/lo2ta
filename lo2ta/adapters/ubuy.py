@@ -12,7 +12,7 @@ import re
 from selectolax.lexbor import LexborHTMLParser
 
 from lo2ta.adapters.base import Adapter, ParseError
-from lo2ta.adapters.platforms import MIN_PRICE, _last_amount
+from lo2ta.adapters.platforms import MIN_PRICE, _last_amount, not_available
 from lo2ta.core.models import StockStatus
 from lo2ta.core.schemas import Offer
 
@@ -57,7 +57,8 @@ class UbuyAdapter(Adapter):
                     title=re.sub(r"\s+", " ", (title.text() if title else "")).strip(),
                     price_piasters=price,
                     was_price_piasters=old if old and old > price else None,
-                    stock=StockStatus.IN_STOCK,
+                    # Search cards don't say; the product page confirms before any message.
+                    stock=StockStatus.UNKNOWN,
                     image_url=(img.attributes.get("data-src") or img.attributes.get("src"))
                     if img
                     else None,
@@ -82,8 +83,8 @@ class UbuyAdapter(Adapter):
             raise ParseError("ubuy: no price on the page")
         old_node = box.css_first(".product-old-price") if box else None
         old = _last_amount(old_node.text()) if old_node else None
-        low = html.lower()
-        out = "out of stock" in low and "add to cart" not in low
+        buy = tree.css_first("#add-to-cart-btn, #buy-now-btn")
+        out = buy is None or not_available(box.text() if box else "")
         title = (_meta(tree, "og:title") or "").removesuffix(" | Ubuy").removesuffix(" Egypt")
         return [
             Offer(

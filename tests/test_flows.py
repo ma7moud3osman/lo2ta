@@ -25,6 +25,7 @@ from lo2ta.core.models import (
     SellerType,
     Site,
     SiteCandidate,
+    StockStatus,
     Task,
     TaskKind,
     TaskStatus,
@@ -328,6 +329,7 @@ def test_instant_deal_for_first_party_with_history(session):
             first_party=True,
             price_piasters=70_000,
             was_price_piasters=100_000,
+            stock=StockStatus.IN_STOCK,
         )
     ]
     complete(session, task, offers, [deal_hook])
@@ -395,7 +397,15 @@ def test_cross_store_deal_held_until_admin_confirms(session):
     complete(
         session,
         task,
-        [Offer(url=lst.url, title=p.title, first_party=True, price_piasters=70_000)],
+        [
+            Offer(
+                url=lst.url,
+                title=p.title,
+                first_party=True,
+                price_piasters=70_000,
+                stock=StockStatus.IN_STOCK,
+            )
+        ],
         [deal_hook],
     )
     ev = session.scalars(select(DealEvent)).one()

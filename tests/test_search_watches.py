@@ -1,6 +1,6 @@
 from sqlalchemy import select
 
-from lo2ta.core.models import Outbox, Search, SearchWatch, Task
+from lo2ta.core.models import Outbox, Search, SearchWatch, StockStatus, Task
 from lo2ta.core.schemas import Offer
 from lo2ta.hub.search import search_hook
 from lo2ta.hub.search_watches import check_results, run_search_watches, title_passes
@@ -51,6 +51,7 @@ def test_watch_run_sends_matching_results_under_the_limit_once(session):
             url="https://x.eg/1",
             title="LF82 Wireless Mechanical Keyboard 75%",
             price_piasters=179_900,
+            stock=StockStatus.IN_STOCK,
         ),
         Offer(
             url="https://x.eg/2",
@@ -149,3 +150,32 @@ def test_watch_searches_queue_below_a_persons_search(session):
         by_search.setdefault(search.watch_id is not None, set()).add(task.priority)
     assert by_search == {True: {WATCH_SEARCH_PRIORITY}, False: {SEARCH_PRIORITY}}
     assert WATCH_SEARCH_PRIORITY < 10 < SEARCH_PRIORITY  # below watched-product checks too
+
+
+def test_unknown_stock_is_confirmed_on_the_product_page_first(session):
+    """A search page that shows no stock: the product page is read first, and the message goes
+    out only if it says the item can be bought now (never pre-order / out of stock)."""
+    from lo2ta.hub.search_watches import stock_check_hook
+
+    u = f.user(session, tid=12)
+    w = _watch(session, u)
+    f.site(session)
+    run_search_watches(session, NOW)
+    search = session.scalars(select(Search)).one()
+    task = next(t for t in session.scalars(select(Task)) if t.payload.get("search_id") == search.id)
+    offer = Offer(
+        url="https://x.eg/9", title="LF82 Wireless Mechanical Keyboard 75%", price_piasters=179_900
+    )
+    complete(session, task, [offer], [search_hook])
+    assert _outbox(session) == []
+    check = next(t for t in session.scalars(select(Task)) if t.payload.get("watch_check") == w.id)
+    assert check.url == "https://x.eg/9" and check.kind.value == "fetch_page"
+
+    sold_out = offer.model_copy(update={"stock": StockStatus.OUT_OF_STOCK})
+    complete(session, check, [sold_out], [stock_check_hook])
+    assert _outbox(session) == []
+
+    in_stock = offer.model_copy(update={"stock": StockStatus.IN_STOCK})
+    complete(session, check, [in_stock], [stock_check_hook])
+    [msg] = _outbox(session)
+    assert "1,799" in msg.text

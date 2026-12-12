@@ -19,6 +19,41 @@ from lo2ta.core.schemas import Offer
 
 # Some shops show a token price (e.g. 1 EGP) on items they do not sell right now.
 MIN_PRICE = 10_00
+# Words on a product card that mean it cannot be bought now (owner's decision 2026-12-12:
+# out of stock, coming soon, pre-order and "notify me" offers are never sent).
+NOT_AVAILABLE_WORDS = (
+    "out of stock",
+    "out-of-stock",
+    "sold out",
+    "unavailable",
+    "coming soon",
+    "comming soon",
+    "pre-order",
+    "preorder",
+    "pre order",
+    "notify me",
+    "back in stock",
+    "غير متوفر",
+    "غير متاح",
+    "نفدت",
+    "نفذت",
+    "قريبا",
+    "قريبًا",
+    "قريباً",
+    "طلب مسبق",
+    "حجز مسبق",
+    "أخبرني",
+    "اخبرني",
+    "أعلمني",
+    "اعلمني",
+)
+
+
+def not_available(text: str) -> bool:
+    low = (text or "").lower()
+    return any(word in low for word in NOT_AVAILABLE_WORDS)
+
+
 _AMOUNT = re.compile(r"\d[\d,٬]*(?:[.٫]\d+)?")
 
 
@@ -64,8 +99,10 @@ class ShopifyStore(GenericAdapter):
             if not price or price < MIN_PRICE or not p.get("url"):
                 continue
             was = money_to_piasters(p.get("compare_at_price_max"))
-            tags = {str(t).lower() for t in p.get("tags") or []}
-            sold_out = not p.get("available") or "out-of-stock" in tags or "out of stock" in tags
+            tags = " | ".join(str(t) for t in p.get("tags") or [])
+            sold_out = (
+                not p.get("available") or not_available(tags) or not_available(p.get("title"))
+            )
             offers.append(
                 Offer(
                     url=self.abs_url(p["url"]),
@@ -138,8 +175,7 @@ class OpenCartStore(GenericAdapter):
             if not new or new < MIN_PRICE:
                 continue
             img = card.css_first("img")
-            text = card.text().lower()
-            out = "out of stock" in text or "نفذت" in text or "غير متوفر" in text
+            out = not_available(card.text())
             offers.append(
                 Offer(
                     url=self.canonical_url(self.abs_url(link.attributes["href"])),
@@ -169,7 +205,6 @@ class HtmlCardStore(GenericAdapter):
     title_selectors: tuple[str, ...] = ()
     price_selectors: tuple[str, ...] = ()
     old_price_selectors: tuple[str, ...] = ()
-    out_of_stock_words: tuple[str, ...] = ("out of stock", "sold out", "غير متوفر", "نفذت")
 
     def parse_listing(self, html: str, url: str) -> list[Offer]:
         tree = LexborHTMLParser(html)
@@ -189,8 +224,7 @@ class HtmlCardStore(GenericAdapter):
             old_node = _first(card, *self.old_price_selectors) if self.old_price_selectors else None
             old = _last_amount(old_node.text()) if old_node else None
             img = card.css_first("img")
-            text = card.text().lower()
-            out = any(word in text for word in self.out_of_stock_words)
+            out = not_available(card.text())
             offers.append(
                 Offer(
                     url=self.canonical_url(self.abs_url(href)),
@@ -262,7 +296,6 @@ class LinkCardStore(GenericAdapter):
 
     generic = False
     product_href: str = r"/products?/"
-    out_of_stock_words: tuple[str, ...] = ("out of stock", "sold out", "غير متوفر", "نفذت")
 
     def parse_listing(self, html: str, url: str) -> list[Offer]:
         tree = LexborHTMLParser(html)
@@ -301,7 +334,6 @@ class LinkCardStore(GenericAdapter):
                 or link.text(separator=" ").strip()
             )
             img = card.css_first("img")
-            text = card.text().lower()
             price, top = min(amounts), max(amounts)
             offers.append(
                 Offer(
@@ -310,7 +342,7 @@ class LinkCardStore(GenericAdapter):
                     price_piasters=price,
                     was_price_piasters=top if top > price else None,
                     stock=StockStatus.OUT_OF_STOCK
-                    if any(w in text for w in self.out_of_stock_words)
+                    if not_available(card.text())
                     else StockStatus.UNKNOWN,
                     image_url=(img.attributes.get("src") or img.attributes.get("data-src"))
                     if img
