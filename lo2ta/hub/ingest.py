@@ -75,11 +75,25 @@ def safe_url(url: str | None, base: str) -> str | None:
     return absolute if urlsplit(absolute).scheme in ("http", "https") else None
 
 
+def import_fee_pct(session: Session, site: Site) -> float | None:
+    """Estimated shipping + customs, as % of the shown price, for stores whose prices exclude
+    them (Ubuy). Measured from one real checkout and set by the owner; None until then."""
+    from lo2ta.adapters.registry import all_adapters
+    from lo2ta.hub.settings_store import get_setting
+
+    adapter = all_adapters().get(site.adapter)
+    if not getattr(adapter, "price_excludes_import_fees", False):
+        return None
+    pct = get_setting(session, f"import_fee_pct:{site.adapter}")
+    return float(pct) if pct else None
+
+
 def ingest_offers(
     session: Session, task: Task, offers: list[Offer], worker_id: int | None, now: datetime
 ) -> list[PriceObservation]:
     site = session.get(Site, task.site_id)
     trusted = trusted_keys(session, site.id)
+    fee_pct = import_fee_pct(session, site)
     product_id = (task.payload or {}).get("product_id")
     observations: list[PriceObservation] = []
     for offer in offers:
@@ -98,7 +112,11 @@ def ingest_offers(
             price_piasters=offer.price_piasters,
             was_price_piasters=offer.was_price_piasters,
             stock=offer.stock,
-            shipping_piasters=offer.shipping_piasters,
+            # Import stores: the estimated shipping + customs count as shipping, so every
+            # comparison, limit and alert uses the estimated final price.
+            shipping_piasters=offer.shipping_piasters
+            if fee_pct is None or offer.shipping_piasters is not None
+            else round(offer.price_piasters * fee_pct / 100),
             coupon_piasters=offer.coupon_piasters,
             worker_id=worker_id,
         )

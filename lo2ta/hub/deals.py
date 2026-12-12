@@ -29,7 +29,7 @@ from lo2ta.core.models import (
 )
 from lo2ta.core.pricing import effective_price, history_days, honesty, lowest
 from lo2ta.hub.alerts.service import log_alert, should_alert
-from lo2ta.hub.cards import enqueue, history, known_third_party, latest_obs, store_name
+from lo2ta.hub.cards import enqueue, history, latest_obs, store_name, store_note
 from lo2ta.hub.display import display_name, esc, link, spec_line
 from lo2ta.hub.matching import attach_listing
 from lo2ta.hub.scheduler.service import enqueue_page
@@ -290,7 +290,7 @@ def deal_message(
         lang,
         title=esc(display_name(title, brand)),
         specs=f"\n{esc(specs)}" if specs else "",
-        store=link(listing.url, store_name(listing)) + known_third_party(listing, lang),
+        store=link(listing.url, store_name(listing)) + store_note(listing, lang),
         price=fmt_price(price, lang),
         was=t("card_was", lang, price=fmt_number(was)) if was and was > price else "",
         reason=esc(reason),

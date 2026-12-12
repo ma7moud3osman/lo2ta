@@ -49,6 +49,14 @@ MESSAGES: dict[str, dict[str, str]] = {
     },
     "out_of_stock": {"en": " · out of stock", "ar": " · غير متوفر"},
     "third_party": {"en": " · third-party seller", "ar": " · بائع خارجي"},
+    "excludes_import_fees": {
+        "en": " · price excludes shipping and customs",
+        "ar": " · السعر بدون الشحن والجمارك",
+    },
+    "includes_estimated_import_fees": {
+        "en": " · incl. estimated shipping and customs",
+        "ar": " · شامل الشحن والجمارك التقديرية",
+    },
     "honesty_line": {
         "en": "Discount honesty: {score}/100 — {verdict}",
         "ar": "مصداقية الخصم: {score}/100 — {verdict}",

@@ -88,11 +88,17 @@ def usable_adapters(browser: bool) -> list[str]:
 def process(task: TaskOut, fetcher) -> ResultIn:
     adapter = get_adapter(task.adapter)
     try:
+        group = (
+            {"group": adapter.rate_group, "group_interval": adapter.rate_group_interval}
+            if adapter.rate_group
+            else {}
+        )
         html = fetcher.get(
             task.url,
             browser=adapter.needs_browser,
             min_interval=task.min_request_interval_s,
             wait_for=adapter.wait_for_selector,
+            **group,
         )
         if task.kind == "fetch_listing":
             offers = adapter.parse_listing(html, task.url)

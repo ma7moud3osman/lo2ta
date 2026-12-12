@@ -9,10 +9,11 @@ from lo2ta.adapters.amazon_eg import AmazonEgAdapter
 from lo2ta.adapters.base import Adapter
 from lo2ta.adapters.jumia import JumiaAdapter
 from lo2ta.adapters.noon import NoonAdapter
+from lo2ta.adapters.ubuy import UbuyAdapter
 from lo2ta.core.models import Site
 
 _ADAPTERS: dict[str, Adapter] = {
-    cls.name: cls() for cls in (AmazonEgAdapter, NoonAdapter, JumiaAdapter)
+    cls.name: cls() for cls in (AmazonEgAdapter, NoonAdapter, JumiaAdapter, UbuyAdapter)
 }
 
 

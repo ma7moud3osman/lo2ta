@@ -60,8 +60,12 @@ class Fetcher:
         browser: bool = False,
         min_interval: float = 20,
         wait_for: str | None = None,
+        group: str | None = None,
+        group_interval: float = 0,
     ) -> str:
         host = urlsplit(url).hostname or ""
+        if group:
+            self.limiter.wait(f"group:{group}", group_interval)
         self.limiter.wait(host, min_interval)
         return self._browser_get(url, wait_for) if browser else self._http_get(url)
 

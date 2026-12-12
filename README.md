@@ -32,9 +32,15 @@ the moment it is found — all through a Telegram bot, 100% free to run.
 - Each store adapter declares what it needs (`needs_residential_ip`, `needs_browser`); the hub
   only gives a task to a worker that qualifies, falls back to cloud workers after a delay, and
   retries failures on another worker.
-- **Stores:** Amazon.eg (home IP), noon (home IP + browser), Jumia; B.TECH, 2B, Raya, Dream
-  2000, Carrefour, Breadfast, Spinneys, DeFacto, Max through the structured-data (generic)
-  adapter; any other store link is probed automatically and added if it publishes EGP prices.
+- **Stores:** Amazon.eg (home IP), noon (home IP + browser), Jumia; Ubuy (browser; imports,
+  prices exclude shipping and customs — set the estimate from one real checkout with
+  `uv run lo2ta-hub set import_fee_pct:ubuy_eg 40`, then it counts as shipping); ~65 Egyptian
+  computer and tech stores searched by platform (Shopify predictive-search JSON, WooCommerce Store
+  API, OpenCart, Magento 2, Odoo and PrestaShop search pages) plus Sigma and El Nour Tech
+  (`lo2ta/adapters/extra.py`, `platforms.py`, `stores.py`); B.TECH, Raya, Dream 2000, Carrefour,
+  Breadfast, Spinneys, DeFacto, Max through the structured-data (generic) adapter; any other store
+  link is probed automatically and added if it publishes EGP prices. All Shopify shops share one
+  request spacing (Shopify blocks bursts across its shops).
 - **Honesty score:** compares the price with the store's *own observed* history (median of
   daily lows over 90/30 days), never with the claimed "was" price; penalises "was" prices that
   were never seen, pre-sale hikes, and prices not cheaper than other stores.

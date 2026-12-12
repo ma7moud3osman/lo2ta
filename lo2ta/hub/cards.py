@@ -121,11 +121,25 @@ def best_image(product: Product, rows: list[Row] | None = None) -> str | None:
     return next((lst.image_url for lst in product.listings if lst.image_url), None)
 
 
-def known_third_party(listing: Listing, lang: str) -> str:
-    """Mark third-party sellers only when the seller is known (search pages don't say)."""
+def store_note(listing: Listing, lang: str) -> str:
+    """Notes after the store name: a third-party seller (only when the seller is known; search
+    pages don't say), and for import stores (Ubuy) whether the price is without shipping and
+    customs or already includes their estimate."""
+    from lo2ta.adapters.registry import all_adapters
+
+    note = ""
     if listing.seller_type == SellerType.THIRD_PARTY and listing.seller_key:
-        return t("third_party", lang)
-    return ""
+        note += t("third_party", lang)
+    adapter = all_adapters().get(listing.site.adapter) if listing.site else None
+    if getattr(adapter, "price_excludes_import_fees", False):
+        from sqlalchemy.orm import object_session
+
+        from lo2ta.hub.ingest import import_fee_pct
+
+        session = object_session(listing)
+        estimated = session is not None and import_fee_pct(session, listing.site) is not None
+        note += t("includes_estimated_import_fees" if estimated else "excludes_import_fees", lang)
+    return note
 
 
 def product_card(session: Session, product: Product, lang: str, now: datetime, watch=None):
@@ -157,7 +171,7 @@ def product_card(session: Session, product: Product, lang: str, now: datetime, w
                 lang,
                 rank=i,
                 store=link(row.listing.url, store_name(row.listing)),
-                seller_note=known_third_party(row.listing, lang),
+                seller_note=store_note(row.listing, lang),
                 price=fmt_price(row.price, lang),
                 was=t("card_was", lang, price=fmt_number(was)) if was and was > row.price else "",
                 stock=t("out_of_stock", lang) if row.obs.stock == StockStatus.OUT_OF_STOCK else "",

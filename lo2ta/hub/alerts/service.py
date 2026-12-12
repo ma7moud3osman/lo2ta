@@ -29,9 +29,9 @@ from lo2ta.hub.cards import (
     enqueue,
     enqueue_reply,
     history,
-    known_third_party,
     product_card,
     store_name,
+    store_note,
     user_watch,
 )
 from lo2ta.hub.display import display_name, esc, link, spec_line
@@ -129,7 +129,7 @@ def watch_alerts(
                 title=esc(display_name(title, product.brand)),
                 specs=f"\n{esc(specs)}" if specs else "",
                 store=link(listing.url, store_name(listing)),
-                seller_note=known_third_party(listing, lang),
+                seller_note=store_note(listing, lang),
                 price=fmt_price(price, lang),
             )
             open_label = t("btn_open_store", lang, store=store_name(listing))

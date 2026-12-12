@@ -4,6 +4,16 @@ on it (spec §7.2: the list is finalised by checking which stores are reachable)
 
 from lo2ta.adapters.base import Adapter
 from lo2ta.adapters.generic import GenericAdapter
+from lo2ta.adapters.platforms import (
+    Magento2Store,
+    OdooStore,
+    OpenCartStore,
+    PrestaShopStore,
+    ShopifyStore,
+    WooHtmlStore,
+    WooStore,
+)
+from lo2ta.adapters.stores import ElnourAdapter, SigmaAdapter
 
 
 def _store(
@@ -25,15 +35,120 @@ def _store(
     return cls()
 
 
+def _on(platform: type[Adapter], name: str, display: str, host: str, **extra) -> Adapter:
+    """A store on a known e-commerce platform; `host` is where the shop answers (www or not)."""
+    bare = host.removeprefix("www.")
+    cls = type(
+        f"{name.title().replace('_', '')}Adapter",
+        (platform,),
+        {
+            "name": name,
+            "display_name": display,
+            "domains": (bare, f"www.{bare}"),
+            "base_url": f"https://{host}",
+            **extra,
+        },
+    )
+    return cls()
+
+
+# Egyptian computer and tech stores (found and checked 2026-12-12; owner's decision: search every
+# Egyptian tech store, for every watch). Search works per platform, see `platforms.py`.
+TECH_STORES: list[Adapter] = [
+    # Shopify
+    _on(ShopifyStore, "compumarts", "CompuMarts", "www.compumarts.com"),
+    _on(ShopifyStore, "kimo_store", "Kimo Store", "kimostore.net"),
+    _on(ShopifyStore, "ahw", "Arab Hardware", "ahw.store"),
+    _on(ShopifyStore, "alarabiya_computer", "Al Arabiya Computer", "alarabiya-computer.com"),
+    _on(ShopifyStore, "shiko_store", "ShikoStore", "shikostore.com"),
+    _on(ShopifyStore, "quantum_tech", "Quantum Technology", "quantumtechnologyeg.com"),
+    _on(ShopifyStore, "venom_tech", "Venom Technology", "venomtecheg.com"),
+    _on(ShopifyStore, "smartshop_it", "Smart Shop", "smartshop-it.com"),
+    _on(ShopifyStore, "elyamama", "Elyamama Store", "elyamamastore.com"),
+    _on(ShopifyStore, "ennap", "Ennap", "ennap.com"),
+    _on(ShopifyStore, "compu_data_center", "Compu Data Center", "compudatacenter.com"),
+    _on(ShopifyStore, "dokkan_tech", "DokkanTech", "www.dokkantech.com"),
+    _on(ShopifyStore, "dar_elcomputer", "Dar El Computer", "dar-elcomputer.com"),
+    _on(ShopifyStore, "pclap", "PC Lap", "pclap.net"),
+    _on(ShopifyStore, "zstations", "Z-Station", "zstations.com"),
+    _on(ShopifyStore, "moreshopping", "More Shopping", "moreshopping.com"),
+    _on(ShopifyStore, "shamy_stores", "Shamy Stores", "shamystores.com"),
+    _on(ShopifyStore, "tradeline", "Tradeline", "tradelinestores.com"),
+    _on(ShopifyStore, "smartkoshk", "Smartkoshk", "smartkoshk.com"),
+    _on(ShopifyStore, "xprs", "XPRS", "myxprs.com"),
+    _on(ShopifyStore, "nyvrix", "Nyvrix", "www.nyvrix.com"),
+    _on(ShopifyStore, "delta_computer", "Delta Computer", "delta-computer.net"),
+    # WooCommerce (Store API)
+    _on(WooStore, "alfrensia", "Alfrensia", "alfrensia.com"),
+    _on(WooStore, "uptodate", "Up To Date", "uptodate.store"),
+    _on(WooStore, "elhamd_store", "Elhamd Store", "elhamdstore.com"),
+    _on(WooStore, "softlink", "SoftLink", "softlink-eg.com"),
+    _on(WooStore, "compu_nile", "Compu Nile", "compunilestore.com"),
+    _on(WooStore, "albadr_laptop", "Albadr Laptop", "albadrlaptop.com"),
+    _on(WooStore, "trademark", "TradeMark", "trademark-eg.com"),
+    _on(WooStore, "static_eg", "Static-EG", "static-eg.com"),
+    _on(WooStore, "tpc_store", "TPC Store", "tpc-store.com"),
+    _on(WooStore, "solid_hardware", "SolidHardware", "solidhardware.store"),
+    _on(WooStore, "evotech", "Evo Tech", "evotecheg.com"),
+    _on(WooStore, "egycomputers", "Egycomputers", "egycomputers.com"),
+    _on(WooStore, "compu_fast", "Compu Fast", "compu-fast.com"),
+    _on(WooStore, "venus_tech", "Venus Tech", "venus.tech"),
+    _on(WooStore, "baraka_computer", "Baraka Computer", "barakacomputer.net"),
+    _on(WooStore, "elhandasiya", "El Handasiya", "elhandasiya.com"),
+    _on(WooStore, "three_m_tech", "3M Technology", "3m-tecnology.com"),
+    _on(WooStore, "compuart", "CompuArt", "compuartstore.com"),
+    _on(WooStore, "hw_egypt", "Hardware Egypt", "hw-egypt.com"),
+    _on(WooStore, "compumark", "CompuMark", "compumarkeg.com"),
+    _on(WooStore, "elmasrya_tech", "El-Masrya Tech", "elmasryatech.com"),
+    _on(WooStore, "hardware_market", "Hardware Market", "hardwaremarket.net"),
+    _on(WooStore, "highend_tec", "High End Technology", "highendtec.com"),
+    _on(WooStore, "techmart", "Techmart", "techmartme.com"),
+    _on(WooStore, "ventarix", "Ventarix", "ventarix.net"),
+    _on(WooStore, "miami_center", "Miami Center", "miamicenters.com"),
+    _on(WooStore, "gc_hardware", "GC Hardware", "gc-hardware.net"),
+    _on(WooStore, "geeks_store", "Geeks Store", "geeksstoreeg.com"),
+    _on(WooStore, "compu_station", "Compu-Station", "compu-station.com"),
+    _on(WooStore, "downtown_store", "DownTown", "downtownstore.net"),
+    _on(WooHtmlStore, "mjk_laptop", "MJK Laptop", "mjklaptop.com"),
+    # OpenCart
+    _on(OpenCartStore, "elbadr", "El Badr Group", "elbadrgroupeg.store"),
+    _on(OpenCartStore, "elnekhely", "Elnekhely Technology", "www.elnekhelytechnology.com"),
+    _on(OpenCartStore, "maximum_hardware", "Maximum Hardware", "maximumhardware.store"),
+    _on(OpenCartStore, "highend_store", "HighEnd Egypt", "highendstore.net"),
+    _on(OpenCartStore, "games_world", "Games World Egypt", "www.gamesworldegypt.com"),
+    # Magento 2, Odoo, PrestaShop
+    _on(
+        Magento2Store,
+        "east_asia",
+        "East Asia",
+        "www.eastasiaeg.com",
+        search_path="/en/catalogsearch/result/?q={q}",
+    ),
+    _on(OdooStore, "abc_shop", "ABC Shop", "www.abcshop-eg.com"),
+    _on(OdooStore, "gamma", "Gamma", "gammaegy.com"),
+    _on(OdooStore, "quality_eg", "Quality Egypt", "qualityeg.com"),
+    _on(PrestaShopStore, "compuscience", "Compuscience", "compuscience.com.eg"),
+    # Their own sites
+    SigmaAdapter(),
+    ElnourAdapter(),
+]
+
 # Search pages of these stores carry no structured data (checked 2026-12-03), so they take part
 # in product links and deal scans only; cross-store search needs a dedicated adapter per store.
 ADAPTERS: list[Adapter] = [
     GenericAdapter(),
     # Electronics & appliances
     _store("btech", "B.TECH", "btech.com"),
-    _store("two_b", "2B", "2b.com.eg"),
+    _on(Magento2Store, "two_b", "2B", "2b.com.eg", search_path="/en/catalogsearch/result/?q={q}"),
     _store("raya", "Raya Shop", "rayashop.com"),
-    _store("dream2000", "Dream 2000", "dream2000.com"),
+    # Dream 2000's Shopify search answers only under its /en/ locale (417 otherwise).
+    _on(
+        ShopifyStore,
+        "dream2000",
+        "Dream 2000",
+        "dream2000.com",
+        search_path="/en" + ShopifyStore.search_path,
+    ),
     _store(
         "carrefour_eg",
         "Carrefour Egypt",
@@ -48,4 +163,5 @@ ADAPTERS: list[Adapter] = [
     # Fashion
     _store("defacto_eg", "DeFacto", "defacto.com.eg"),
     _store("max_eg", "Max Fashion", "maxfashion.com"),
+    *TECH_STORES,
 ]

@@ -1,0 +1,211 @@
+"""Search on stores by platform (Shopify, WooCommerce, OpenCart), on saved real answers."""
+
+import gzip
+from pathlib import Path
+
+import pytest
+
+from lo2ta.adapters.base import BlockedError
+from lo2ta.adapters.platforms import OpenCartStore, ShopifyStore, WooStore, _last_amount
+from lo2ta.adapters.registry import all_adapters
+from lo2ta.core.models import StockStatus
+
+FIX = Path(__file__).parent / "fixtures"
+
+
+def fixture(name: str) -> str:
+    return gzip.open(FIX / f"{name}.html.gz", "rt", encoding="utf-8").read()
+
+
+def store(cls, domain: str):
+    return type("S", (cls,), {"name": "s", "domains": (domain,), "base_url": f"https://{domain}"})()
+
+
+def test_shopify_search():
+    offers = store(ShopifyStore, "www.compumarts.com").parse_listing(fixture("shopify_search"), "")
+    assert len(offers) == 8
+    first = offers[0]
+    assert first.title.startswith("Crucial E100")
+    assert first.price_piasters == 400_000
+    assert first.url == (
+        "https://www.compumarts.com/products/crucial-e100-ssd-m-2-nvme-pcie-gen4-internal-ssd-"
+        "up-to-4-700mb-s-laptop-desktop-compatible"
+    )  # search tracking parameters dropped
+    assert first.stock == StockStatus.OUT_OF_STOCK  # tagged OUT-OF-STOCK although "available"
+    sale = next(o for o in offers if o.title.startswith("SSD M.2 LEXAR"))
+    assert (sale.price_piasters, sale.was_price_piasters) == (440_000, 1_100_000)
+    # A token 1 EGP price on an item not for sale is skipped.
+    assert all(o.price_piasters >= 1_000 for o in offers)
+
+
+def test_woocommerce_search():
+    offers = store(WooStore, "alfrensia.com").parse_listing(fixture("woo_search"), "")
+    assert len(offers) == 29
+    first = offers[0]
+    assert first.title == "Samsung 990 1TB M.2 2280 PCIe 4.0 NVMe Black Ssd"
+    assert first.price_piasters == 1_149_900
+    assert first.stock == StockStatus.IN_STOCK
+    assert first.url.startswith("https://alfrensia.com/en/product/samsung-990-1tb")
+
+
+def test_opencart_search_reads_only_the_result_grid():
+    offers = store(OpenCartStore, "maximumhardware.store").parse_listing(
+        fixture("opencart_search"), ""
+    )
+    assert len(offers) == 18  # best-seller modules on the same page are left out
+    first = offers[0]
+    assert first.title.startswith("Lexar NM790 GEN 4.0 NVMe 4TB")
+    assert first.price_piasters == 3_000_000
+    assert first.url == (
+        "https://maximumhardware.store/lexar-nm790-gen-4-0-nvme-4tb-with-heatsink-r-7400-w-6500"
+    )
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [("Save -20% 3,399EGP", 339_900), ("from 6,999.00 EGP", 699_900), ("49,999 L.E", 4_999_900)],
+)
+def test_price_box_takes_the_amount_not_the_percentage(text, expected):
+    assert _last_amount(text) == expected
+
+
+def test_html_instead_of_json_is_a_bot_wall():
+    with pytest.raises(BlockedError):
+        store(ShopifyStore, "x.com").parse_listing("<html>Attention Required! | Cloudflare", "")
+
+
+def test_every_platform_store_can_search():
+    stores = [
+        a for a in all_adapters().values() if isinstance(a, OpenCartStore | ShopifyStore | WooStore)
+    ]
+    assert stores
+    for adapter in stores:
+        assert adapter.search_url("nvme 1tb")
+
+
+# Ubuy draws results with scripts; this is the browser-rendered card markup (2026-12-12).
+UBUY_CARD = """<div class="product-card mb-0"><a class="product-img"
+ href="https://www.ubuy.com.eg/en/product/UHQUSQFTQ-graugear-usb4?ref=x"><figure>
+ <img data-src="https://m.media-amazon.com/images/I/1.jpg"></figure></a>
+ <div class="product-detail"><a class="goos-tag-product brand" href="/en/brand/g">GRAUGEAR</a>
+ <h2 class="product-title">GRAUGEAR USB4 40Gbps M.2 NVMe SSD Enclosure</h2>
+ <p class="product-price m-0 mt-2"> EGP 3506 <del class="product-old-price"> 4987 </del><br></p>
+ </div></div>"""
+
+
+def test_ubuy_search_card_and_import_fees_flag():
+    from lo2ta.adapters.ubuy import UbuyAdapter
+
+    adapter = UbuyAdapter()
+    [offer] = adapter.parse_listing(f"<html><body>{UBUY_CARD}</body></html>", "")
+    assert offer.title == "GRAUGEAR USB4 40Gbps M.2 NVMe SSD Enclosure"
+    assert (offer.price_piasters, offer.was_price_piasters) == (350_600, 498_700)
+    assert offer.url == "https://www.ubuy.com.eg/en/product/UHQUSQFTQ-graugear-usb4"
+    assert offer.brand == "GRAUGEAR"
+    assert adapter.needs_browser and adapter.price_excludes_import_fees
+
+
+def test_ubuy_estimated_import_fees(session):
+    """Ubuy prices exclude shipping and customs: messages say so until the owner sets the
+    estimate from a real checkout; then the estimate is stored as shipping, so the effective
+    (final) price is used for every comparison."""
+    from lo2ta.core.models import Task
+    from lo2ta.core.pricing import effective_price
+    from lo2ta.core.schemas import Offer
+    from lo2ta.hub.cards import store_note
+    from lo2ta.hub.ingest import ingest_offers
+    from lo2ta.hub.settings_store import set_setting
+    from tests import factories as f
+
+    ubuy, local = f.site(session, "ubuy.com.eg"), f.site(session, "2b.com.eg")
+    url = "https://www.ubuy.com.eg/en/product/X1-enclosure"
+    task = Task(site_id=ubuy.id, url=url, not_before=f.NOW)
+    session.add(task)
+    session.flush()
+    offer = Offer(url=url, title="UGREEN 40Gbps M.2 NVMe Enclosure", price_piasters=500_000)
+
+    [before] = ingest_offers(session, task, [offer], None, f.NOW)
+    assert before.shipping_piasters is None
+    assert store_note(before.listing, "ar") == " · السعر بدون الشحن والجمارك"
+
+    set_setting(session, "import_fee_pct:ubuy_eg", 40)
+    [after] = ingest_offers(session, task, [offer], None, f.NOW)
+    assert after.shipping_piasters == 200_000
+    assert effective_price(after) == 700_000
+    assert store_note(after.listing, "ar") == " · شامل الشحن والجمارك التقديرية"
+
+    other = f.listing(session, local, None, url="https://2b.com.eg/en/x")
+    assert store_note(other, "ar") == ""
+
+
+@pytest.mark.parametrize(
+    ("adapter", "fixture_name", "count", "title", "price", "was", "stock", "url"),
+    [
+        (
+            "sigma",
+            "sigma_search",
+            9,
+            "WD Blue SN5000 NVMe™ SSD 1TB",
+            760_000,
+            None,
+            StockStatus.IN_STOCK,
+            "https://sigma-computer.com/en/item?id=wd-blue-sn5000-nvme-ssd-1tb-m2-2280-pcie-gen4-x4-"
+            "5150mbs-read-4900mbs-write-600-tbw-3-year-warranty-fblnyqkoyzqb",
+        ),
+        (
+            "elnour",
+            "elnour_search",
+            24,
+            "HP VICTUS 15-FA2352TX",
+            6_899_900,
+            7_099_900,
+            StockStatus.IN_STOCK,
+            None,
+        ),
+        (
+            "east_asia",
+            "magento_search",
+            24,
+            "SKY TECH M.2 SSD CASE",
+            48_000,
+            66_000,
+            StockStatus.UNKNOWN,
+            "https://www.eastasiaeg.com/en/sky-tech-m-2-ssd-case.html",
+        ),
+        (
+            "abc_shop",
+            "odoo_search",
+            13,
+            "ASUS Zenbook 14 OLED UX3405CA",
+            6_550_000,
+            None,
+            StockStatus.OUT_OF_STOCK,
+            None,
+        ),
+        (
+            "compuscience",
+            "prestashop_search",
+            28,
+            "ASUS ZenBook 14 UX3480AA",
+            7_984_900,
+            None,
+            StockStatus.UNKNOWN,
+            None,
+        ),
+    ],
+)
+def test_store_search_pages(adapter, fixture_name, count, title, price, was, stock, url):
+    offers = all_adapters()[adapter].parse_listing(fixture(fixture_name), "")
+    assert len(offers) == count
+    first = offers[0]
+    assert first.title.startswith(title)
+    assert (first.price_piasters, first.was_price_piasters, first.stock) == (price, was, stock)
+    if url:
+        assert first.url == url
+
+
+def test_sigma_keeps_the_product_id_in_links():
+    sigma = all_adapters()["sigma"]
+    assert sigma.canonical_url("https://www.sigma-computer.com/en/item?id=abc&utm=x") == (
+        "https://sigma-computer.com/en/item?id=abc"
+    )

@@ -32,6 +32,10 @@ class Adapter:
     wait_for_selector: ClassVar[str | None] = None
     # Markers that mean we got a bot wall instead of the page.
     block_markers: ClassVar[tuple[str, ...]] = ()
+    # Stores on one platform share its bot protection (e.g. every Shopify shop): requests to
+    # any of them are spaced by `rate_group_interval` seconds, on top of the per-host limit.
+    rate_group: ClassVar[str | None] = None
+    rate_group_interval: ClassVar[float] = 0
 
     # --- product page -----------------------------------------------------------------------
     def canonical_url(self, url: str) -> str:
