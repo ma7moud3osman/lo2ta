@@ -289,3 +289,81 @@ def test_in_stock_card_is_available_and_preorder_schema_is_not():
     assert stock_from_availability("https://schema.org/PreOrder") == StockStatus.OUT_OF_STOCK
     assert stock_from_availability("https://schema.org/BackOrder") == StockStatus.OUT_OF_STOCK
     assert stock_from_availability("https://schema.org/InStock") == StockStatus.IN_STOCK
+
+
+def test_amazon_com_landed_price_to_egypt():
+    """Amazon.com from Egypt: price in EGP plus the 'Shipping & Import Charges to Egypt' line,
+    stored as shipping, so the landed total (EGP 3,186.20) is what gets compared."""
+    from lo2ta.adapters.abroad import AmazonComAdapter
+    from lo2ta.adapters.registry import adapter_for_url
+
+    url = "https://www.amazon.com/ANYOYO-Enclosure/dp/B0G46KSR4B?th=1"
+    adapter = adapter_for_url(url)
+    assert isinstance(adapter, AmazonComAdapter)
+    [offer] = adapter.parse_product(fixture("amazon_com_product"), url)
+    assert offer.url == "https://www.amazon.com/dp/B0G46KSR4B"
+    assert offer.price_piasters == 157_490
+    assert offer.shipping_piasters == 161_130
+    assert offer.price_piasters + offer.shipping_piasters == 318_620
+    assert offer.stock == StockStatus.IN_STOCK
+    assert "40Gbps" in offer.title
+
+
+def test_amazon_com_refuses_page_not_localised_to_egypt():
+    from lo2ta.adapters.abroad import AmazonComAdapter
+    from lo2ta.adapters.base import ParseError
+
+    html = fixture("amazon_com_product").replace("Import Charges to Egypt", "Import Charges")
+    with pytest.raises(ParseError):
+        AmazonComAdapter().parse_product(html, "https://www.amazon.com/dp/B0G46KSR4B")
+    shut = fixture("amazon_com_product").replace(
+        "<body", "<body><div>This item cannot be shipped to your selected delivery location</div"
+    )
+    assert AmazonComAdapter().parse_product(shut, "https://www.amazon.com/dp/B0G46KSR4B") == []
+
+
+def test_aliexpress_product():
+    from lo2ta.adapters.abroad import AliExpressAdapter
+    from lo2ta.adapters.registry import adapter_for_url
+
+    url = "https://www.aliexpress.com/item/1005006447117044.html?spm=a2g0o&gatewayAdapt=glo2ara"
+    adapter = adapter_for_url(url)
+    assert isinstance(adapter, AliExpressAdapter) and adapter.needs_browser
+    [offer] = adapter.parse_product(fixture("aliexpress_product"), url)
+    assert offer.url == "https://ar.aliexpress.com/item/1005006447117044.html"
+    assert (offer.price_piasters, offer.was_price_piasters) == (405_536, 737_344)
+    assert offer.shipping_piasters == 18_477
+    assert offer.stock == StockStatus.IN_STOCK
+    assert offer.seller_name == "Ugreen Official Store"
+    assert offer.title.startswith("علبة UGREEN")
+    assert offer.image_url.startswith("https://ae-pic-a1.aliexpress-media.com/")
+
+
+def test_abroad_store_notes(session):
+    """Amazon.com prices include shipping and customs; AliExpress shipping only, until the
+    owner sets a tax estimate, which is then added on top of the shipping."""
+    from lo2ta.core.models import Task
+    from lo2ta.core.schemas import Offer
+    from lo2ta.hub.cards import store_note
+    from lo2ta.hub.ingest import ingest_offers
+    from lo2ta.hub.settings_store import set_setting
+    from tests import factories as f
+
+    amazon = f.site(session, "amazon.com")
+    assert store_note(f.listing(session, amazon, None), "ar") == " · شامل الشحن والجمارك"
+
+    ali = f.site(session, "aliexpress.com")
+    url = "https://ar.aliexpress.com/item/1.html"
+    task = Task(site_id=ali.id, url=url, not_before=f.NOW)
+    session.add(task)
+    session.flush()
+    offer = Offer(
+        url=url, title="UGREEN USB4 enclosure", price_piasters=400_000, shipping_piasters=20_000
+    )
+    [before] = ingest_offers(session, task, [offer], None, f.NOW)
+    assert before.shipping_piasters == 20_000
+    assert store_note(before.listing, "ar") == " · شامل الشحن، بدون الضرائب"
+    set_setting(session, "import_fee_pct:aliexpress", 14)
+    [after] = ingest_offers(session, task, [offer], None, f.NOW)
+    assert after.shipping_piasters == 20_000 + 56_000
+    assert store_note(after.listing, "ar") == " · شامل الشحن والجمارك التقديرية"

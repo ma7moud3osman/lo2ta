@@ -53,6 +53,14 @@ MESSAGES: dict[str, dict[str, str]] = {
         "en": " · price excludes shipping and customs",
         "ar": " · السعر بدون الشحن والجمارك",
     },
+    "excludes_taxes": {
+        "en": " · incl. shipping, excludes taxes",
+        "ar": " · شامل الشحن، بدون الضرائب",
+    },
+    "includes_import_fees": {
+        "en": " · incl. shipping and customs",
+        "ar": " · شامل الشحن والجمارك",
+    },
     "includes_estimated_import_fees": {
         "en": " · incl. estimated shipping and customs",
         "ar": " · شامل الشحن والجمارك التقديرية",

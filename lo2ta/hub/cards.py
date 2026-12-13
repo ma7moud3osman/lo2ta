@@ -123,22 +123,30 @@ def best_image(product: Product, rows: list[Row] | None = None) -> str | None:
 
 def store_note(listing: Listing, lang: str) -> str:
     """Notes after the store name: a third-party seller (only when the seller is known; search
-    pages don't say), and for import stores (Ubuy) whether the price is without shipping and
-    customs or already includes their estimate."""
+    pages don't say), and for stores abroad what the price includes: Amazon.com shipping and
+    customs; Ubuy neither (or their estimate); AliExpress shipping but not taxes (or their
+    estimate)."""
     from lo2ta.adapters.registry import all_adapters
 
     note = ""
     if listing.seller_type == SellerType.THIRD_PARTY and listing.seller_key:
         note += t("third_party", lang)
     adapter = all_adapters().get(listing.site.adapter) if listing.site else None
-    if getattr(adapter, "price_excludes_import_fees", False):
+    if getattr(adapter, "price_includes_import_fees", False):
+        note += t("includes_import_fees", lang)
+    excludes = getattr(adapter, "price_excludes_import_fees", False)
+    excludes_taxes = getattr(adapter, "price_excludes_taxes", False)
+    if excludes or excludes_taxes:
         from sqlalchemy.orm import object_session
 
         from lo2ta.hub.ingest import import_fee_pct
 
         session = object_session(listing)
         estimated = session is not None and import_fee_pct(session, listing.site) is not None
-        note += t("includes_estimated_import_fees" if estimated else "excludes_import_fees", lang)
+        if estimated:
+            note += t("includes_estimated_import_fees", lang)
+        else:
+            note += t("excludes_import_fees" if excludes else "excludes_taxes", lang)
     return note
 
 

@@ -5,6 +5,7 @@ from urllib.parse import urlsplit
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from lo2ta.adapters.abroad import AliExpressAdapter, AmazonComAdapter
 from lo2ta.adapters.amazon_eg import AmazonEgAdapter
 from lo2ta.adapters.base import Adapter
 from lo2ta.adapters.jumia import JumiaAdapter
@@ -13,7 +14,15 @@ from lo2ta.adapters.ubuy import UbuyAdapter
 from lo2ta.core.models import Site
 
 _ADAPTERS: dict[str, Adapter] = {
-    cls.name: cls() for cls in (AmazonEgAdapter, NoonAdapter, JumiaAdapter, UbuyAdapter)
+    cls.name: cls()
+    for cls in (
+        AmazonEgAdapter,
+        NoonAdapter,
+        JumiaAdapter,
+        UbuyAdapter,
+        AmazonComAdapter,
+        AliExpressAdapter,
+    )
 }
 
 

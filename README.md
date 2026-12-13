@@ -34,7 +34,10 @@ the moment it is found — all through a Telegram bot, 100% free to run.
   retries failures on another worker.
 - **Stores:** Amazon.eg (home IP), noon (home IP + browser), Jumia; Ubuy (browser; imports,
   prices exclude shipping and customs — set the estimate from one real checkout with
-  `uv run lo2ta-hub set import_fee_pct:ubuy_eg 40`, then it counts as shipping); ~65 Egyptian
+  `uv run lo2ta-hub set import_fee_pct:ubuy_eg 40`, then it counts as shipping); product links
+  from abroad: Amazon.com (home IP; the landed EGP total with shipping and import charges to
+  Egypt) and AliExpress (browser; shipping included, taxes not unless
+  `import_fee_pct:aliexpress` is set); ~65 Egyptian
   computer and tech stores searched by platform (Shopify predictive-search JSON, WooCommerce Store
   API, OpenCart, Magento 2, Odoo and PrestaShop search pages, product-link cards on custom
   Next.js shops) plus B.TECH, Sigma and El Nour Tech, and Raya, Saudi Technology and Star
