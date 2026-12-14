@@ -127,7 +127,7 @@ def _consider(
     """Send the message for one result if it is worth it and confirmed buyable now (owner's
     decision 2026-12-12: never out-of-stock, pre-order or "coming soon"). A result whose stock
     the search page did not show is checked on its product page first (`confirm`)."""
-    from lo2ta.hub.deals import SELLER_CHECK_PRIORITY, deal_message
+    from lo2ta.hub.deals import SELLER_CHECK_PRIORITY, deal_message, import_offer_wins
     from lo2ta.hub.scheduler.service import enqueue_page
 
     listing = session.get(Listing, listing_id)
@@ -141,6 +141,8 @@ def _consider(
     if watch.min_price_piasters is not None and price < watch.min_price_piasters:
         return 0
     if not should_alert(session, watch.user_id, listing.id, AlertKind.SEARCH_WATCH, price):
+        return 0
+    if not import_offer_wins(session, listing, price, now):
         return 0
     why = _why(session, watch, listing, price, obs, now, lang)
     if why is None:

@@ -27,7 +27,7 @@ from lo2ta.core.models import (
     User,
 )
 from lo2ta.core.pricing import effective_price
-from lo2ta.hub.cards import enqueue, enqueue_reply, product_card, user_watch
+from lo2ta.hub.cards import enqueue, enqueue_reply, is_import_store, product_card, user_watch
 from lo2ta.hub.matching import attach_listing, extract_identity, is_accessory
 from lo2ta.hub.scheduler.service import enqueue_page
 
@@ -192,6 +192,16 @@ def complete_search(session: Session, search: Search, now: datetime) -> None:
         if obs is None or obs.stock == StockStatus.OUT_OF_STOCK:
             continue
         groups.setdefault(listing.product_id, []).append((listing, effective_price(obs)))
+    for product_id, items in list(groups.items()):
+        # Import stores only when their estimated final price beats the others (2026-12-14).
+        local = [p for lst, p in items if not is_import_store(lst)]
+        kept = [
+            (lst, p) for lst, p in items if not is_import_store(lst) or (local and p < min(local))
+        ]
+        if kept:
+            groups[product_id] = kept
+        else:
+            del groups[product_id]
     if not groups:
         enqueue(session, search.chat_id, t("no_results", lang, query=search.query))
         return

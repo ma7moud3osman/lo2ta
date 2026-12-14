@@ -78,7 +78,8 @@ def safe_url(url: str | None, base: str) -> str | None:
 def import_fee_pct(session: Session, site: Site) -> float | None:
     """Estimated import charges, as % of the shown price, for stores whose prices exclude them
     (Ubuy: shipping + customs; AliExpress: taxes, shipping shown apart). Measured from one real
-    checkout and set by the owner; None until then."""
+    checkout and set by the owner; until then the adapter's default estimate (Ubuy 50%), or
+    None."""
     from lo2ta.adapters.registry import all_adapters
     from lo2ta.hub.settings_store import get_setting
 
@@ -89,7 +90,9 @@ def import_fee_pct(session: Session, site: Site) -> float | None:
     ):
         return None
     pct = get_setting(session, f"import_fee_pct:{site.adapter}")
-    return float(pct) if pct else None
+    if pct:
+        return float(pct)
+    return getattr(adapter, "default_import_fee_pct", None)
 
 
 def ingest_offers(

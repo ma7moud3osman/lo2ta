@@ -106,9 +106,9 @@ def test_ubuy_search_card_and_import_fees_flag():
 
 
 def test_ubuy_estimated_import_fees(session):
-    """Ubuy prices exclude shipping and customs: messages say so until the owner sets the
-    estimate from a real checkout; then the estimate is stored as shipping, so the effective
-    (final) price is used for every comparison."""
+    """Ubuy prices exclude shipping and customs: an estimated 50% is added until the owner sets
+    the ratio from a real checkout (2026-12-14); the estimate is stored as shipping, so the
+    effective (final) price is used for every comparison."""
     from lo2ta.core.models import Task
     from lo2ta.core.pricing import effective_price
     from lo2ta.core.schemas import Offer
@@ -125,8 +125,9 @@ def test_ubuy_estimated_import_fees(session):
     offer = Offer(url=url, title="UGREEN 40Gbps M.2 NVMe Enclosure", price_piasters=500_000)
 
     [before] = ingest_offers(session, task, [offer], None, f.NOW)
-    assert before.shipping_piasters is None
-    assert store_note(before.listing, "ar") == " · السعر بدون الشحن والجمارك"
+    assert before.shipping_piasters == 250_000
+    assert effective_price(before) == 750_000
+    assert store_note(before.listing, "ar") == " · شامل الشحن والجمارك التقديرية"
 
     set_setting(session, "import_fee_pct:ubuy_eg", 40)
     [after] = ingest_offers(session, task, [offer], None, f.NOW)
@@ -367,3 +368,29 @@ def test_abroad_store_notes(session):
     [after] = ingest_offers(session, task, [offer], None, f.NOW)
     assert after.shipping_piasters == 20_000 + 56_000
     assert store_note(after.listing, "ar") == " · شامل الشحن والجمارك التقديرية"
+
+
+def test_ubuy_only_when_cheaper_than_other_stores(session):
+    """An Ubuy offer (price + estimated shipping and customs) is shown or sent only when it is
+    cheaper than the other stores selling the same product now (owner's decision 2026-12-14)."""
+    from lo2ta.core.models import StockStatus as S
+    from lo2ta.hub.cards import product_rows
+    from lo2ta.hub.deals import import_offer_wins
+    from tests import factories as f
+
+    product = f.product(session, title="UGREEN 40Gbps M.2 NVMe Enclosure")
+    ubuy, local = f.site(session, "ubuy.com.eg"), f.site(session, "2b.com.eg")
+    u = f.listing(session, ubuy, product, url="https://www.ubuy.com.eg/en/product/X1")
+    assert not import_offer_wins(session, u, 300_000, f.NOW)  # nothing to compare with
+    lo = f.listing(session, local, product, url="https://2b.com.eg/en/x")
+    f.obs(session, lo, 4000, stock=S.IN_STOCK)
+    assert import_offer_wins(session, u, 399_000, f.NOW)
+    assert not import_offer_wins(session, u, 400_000, f.NOW)
+    assert import_offer_wins(session, lo, 999_000, f.NOW)  # local stores always count
+
+    f.obs(session, u, 4500, days_ago=0.01, stock=S.IN_STOCK)
+    session.refresh(product)
+    assert [r.listing.id for r in product_rows(session, product, f.NOW)] == [lo.id]
+    f.obs(session, u, 3500, stock=S.IN_STOCK)
+    session.refresh(product)
+    assert [r.listing.id for r in product_rows(session, product, f.NOW)] == [u.id, lo.id]

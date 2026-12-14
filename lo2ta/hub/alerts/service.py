@@ -116,6 +116,10 @@ def watch_alerts(
             continue
         product = session.get(Product, listing.product_id)
         price = effective_price(obs)
+        from lo2ta.hub.deals import import_offer_wins
+
+        if not import_offer_wins(session, listing, price, now):
+            continue
         earlier = history(session, listing.id, before=obs.observed_at)
         prev_low = lowest(earlier)
         is_atl = (

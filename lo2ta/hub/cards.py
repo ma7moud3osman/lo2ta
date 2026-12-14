@@ -67,6 +67,15 @@ class Row:
         return effective_price(self.obs)
 
 
+def is_import_store(listing: Listing) -> bool:
+    """Import stores (Ubuy) whose price is only an estimate with shipping and customs: shown
+    or sent only when that estimate beats the other stores (owner's decision 2026-12-14)."""
+    from lo2ta.adapters.registry import all_adapters
+
+    adapter = all_adapters().get(listing.site.adapter) if listing.site else None
+    return bool(getattr(adapter, "price_excludes_import_fees", False))
+
+
 def product_rows(session: Session, product: Product, now: datetime) -> list[Row]:
     rows = []
     for listing in product.listings:
@@ -90,7 +99,15 @@ def product_rows(session: Session, product: Product, now: datetime) -> list[Row]
             by_page[key] = row
     rows = list(by_page.values())
     in_stock = [r for r in rows if r.obs.stock != StockStatus.OUT_OF_STOCK]
-    out = [r for r in rows if r.obs.stock == StockStatus.OUT_OF_STOCK]
+    local = [r.price for r in in_stock if not is_import_store(r.listing)]
+    in_stock = [
+        r for r in in_stock if not is_import_store(r.listing) or (local and r.price < min(local))
+    ]
+    out = [
+        r
+        for r in rows
+        if r.obs.stock == StockStatus.OUT_OF_STOCK and not is_import_store(r.listing)
+    ]
     return sorted(in_stock, key=lambda r: r.price) + sorted(out, key=lambda r: r.price)
 
 

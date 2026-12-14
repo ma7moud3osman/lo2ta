@@ -29,7 +29,14 @@ from lo2ta.core.models import (
 )
 from lo2ta.core.pricing import effective_price, history_days, honesty, lowest
 from lo2ta.hub.alerts.service import log_alert, should_alert
-from lo2ta.hub.cards import enqueue, history, latest_obs, store_name, store_note
+from lo2ta.hub.cards import (
+    enqueue,
+    history,
+    is_import_store,
+    latest_obs,
+    store_name,
+    store_note,
+)
 from lo2ta.hub.display import display_name, esc, link, spec_line
 from lo2ta.hub.matching import attach_listing
 from lo2ta.hub.scheduler.service import enqueue_page
@@ -95,6 +102,16 @@ def _cheapest_other(
     return best
 
 
+def import_offer_wins(session: Session, listing: Listing, price: int, now: datetime) -> bool:
+    """An import store's offer (Ubuy: price + estimated shipping and customs) counts only when
+    it is cheaper than the cheapest other store selling the same product now (owner's decision
+    2026-12-14); with no other store to compare, it is not sent. Other stores always count."""
+    if not is_import_store(listing):
+        return True
+    other = _cheapest_other(session, listing, now)
+    return other is not None and price < other[0]
+
+
 def evaluate(
     session: Session,
     listing: Listing,
@@ -109,6 +126,8 @@ def evaluate(
     if obs.stock == StockStatus.OUT_OF_STOCK:
         return None
     price = effective_price(obs)
+    if not import_offer_wins(session, listing, price, now):
+        return None
     earlier = history(session, listing.id, before=obs.observed_at)
     if history_from is not None and history_from.id != listing.id:
         earlier = sorted(

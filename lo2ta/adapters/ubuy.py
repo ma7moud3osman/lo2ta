@@ -3,8 +3,9 @@
 Search results and prices are drawn by the page's scripts, and plain HTTP clients get a bot
 check, so both pages go through a real browser. The price shown excludes shipping and customs,
 which Ubuy adds at checkout (estimated, possibly paid to the courier on delivery; checked
-2026-12-12), so offers are marked `price_excludes_import_fees`: messages say so (owner's
-decision 2026-12-12).
+2026-12-12), so offers are marked `price_excludes_import_fees` and an estimated 50% is added
+until a real checkout gives the true ratio; an offer is shown or sent only when that estimated
+final price beats the other stores (owner's decision 2026-12-14).
 """
 
 import re
@@ -30,6 +31,7 @@ class UbuyAdapter(Adapter):
     search_path = "/en/search/?q={q}"
     needs_browser = True
     price_excludes_import_fees = True
+    default_import_fee_pct = 50.0
     wait_for_selector = ".product-price, .price-amount"
     block_markers = ("attention required! | cloudflare", "verify you are human")
 

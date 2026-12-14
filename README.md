@@ -33,8 +33,9 @@ the moment it is found — all through a Telegram bot, 100% free to run.
   only gives a task to a worker that qualifies, falls back to cloud workers after a delay, and
   retries failures on another worker.
 - **Stores:** Amazon.eg (home IP), noon (home IP + browser), Jumia; Ubuy (browser; imports,
-  prices exclude shipping and customs — set the estimate from one real checkout with
-  `uv run lo2ta-hub set import_fee_pct:ubuy_eg 40`, then it counts as shipping); product links
+  prices exclude shipping and customs — an estimated 50% is added as shipping until set from a
+  real checkout with `uv run lo2ta-hub set import_fee_pct:ubuy_eg 40`; an Ubuy offer is shown
+  or sent only when that final price beats the other stores); product links
   from abroad: Amazon.com (home IP; the landed EGP total with shipping and import charges to
   Egypt) and AliExpress (browser; shipping included, taxes not unless
   `import_fee_pct:aliexpress` is set); ~65 Egyptian
