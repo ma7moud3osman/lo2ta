@@ -15,7 +15,7 @@ the moment it is found — all through a Telegram bot, 100% free to run.
                  │ products · prices · watches · task queue · outbox│
                  └──────▲─────────────────────────────────▲─────────┘
                         │                                 │
-   Mac (while awake, launchd)                     GitHub Actions (every 3 h)
+   Mac (while awake, launchd)                     GitHub Actions (every 15 min)
    · Telegram bot: instant replies                · migrate · jobs
    · scheduler · dashboard                        · answers Telegram + sends alerts
    · worker: home IP + Chromium                     only when the Mac bot is offline
@@ -27,7 +27,7 @@ the moment it is found — all through a Telegram bot, 100% free to run.
   GitHub take turns without losing anything.
 - The Mac bot writes a heartbeat every minute. GitHub answers Telegram only when that
   heartbeat is older than 5 minutes, so the two never poll Telegram at the same time.
-- When the Mac sleeps, replies wait up to 3 hours and stores that need the home connection
+- When the Mac is off, replies wait up to ~15 minutes and stores that need the home connection
   are retried from GitHub after 3 hours (they may be blocked there).
 - Each store adapter declares what it needs (`needs_residential_ip`, `needs_browser`); the hub
   only gives a task to a worker that qualifies, falls back to cloud workers after a delay, and
@@ -106,8 +106,8 @@ uv run lo2ta-hub add-worker github        # no caps: no browser, not the home co
 Add repository secrets (Settings → Secrets and variables → Actions, or `gh secret set NAME`):
 `LO2TA_DB_URL`, `LO2TA_WORKER_TOKEN` (the `github` worker's token), `LO2TA_TELEGRAM_TOKEN`,
 `LO2TA_ADMIN_TELEGRAM_ID`, `LO2TA_SECRET`. The workflow (`.github/workflows/worker.yml`)
-skips itself until the secrets exist, then runs every 3 hours (~1,700 of the 2,000 free
-minutes a month for a private repo).
+skips itself until the secrets exist, then runs every 15 minutes (free and
+unlimited because the repository is public; a private repo would need every 3 hours).
 
 ### Dashboard
 

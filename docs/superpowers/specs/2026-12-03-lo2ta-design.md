@@ -71,7 +71,7 @@ Oracle Cloud rejected the owner's card, so there is no always-on server. The own
 - `lo2ta-hub serve`: the Telegram bot (instant replies), the scheduler and the dashboard. It writes a heartbeat to the database every minute.
 - `lo2ta-worker run`: the home connection plus Playwright's Chromium (never the installed Google Chrome), for the stores that block cloud servers or need a browser (Amazon, Noon, Jumia).
 
-**GitHub Actions, every 3 hours** (private repo, ~1,700 of 2,000 free minutes a month):
+**GitHub Actions, every 15 minutes** (public repo, unlimited free minutes; owner's decision 2026-12-19, the Mac no longer runs Lo2ta):
 
 - applies migrations;
 - `lo2ta-hub tick`: runs the due jobs (re-checks, deal scans). Only when the Mac heartbeat is older than 5 minutes, it also answers waiting Telegram messages and sends queued alerts. This keeps the two from polling Telegram at the same time;
@@ -88,7 +88,7 @@ Oracle Cloud rejected the owner's card, so there is no always-on server. The own
 - A residential-only task falls back to cloud workers only after a set delay (3 hours). Monitoring degrades instead of stopping when the Mac is off.
 - Workers identify themselves with a per-worker token.
 
-**Accepted trade-offs:** while the Mac sleeps, bot replies and alerts wait up to 3 hours, and browser-only stores are not checked. The dashboard opens only while the Mac is awake.
+**Accepted trade-offs:** while the Mac is off, bot replies and alerts wait up to ~15 minutes, and browser-only stores are not checked. The dashboard opens only while the Mac is awake.
 
 **Optional:** the HTTP worker API and `deploy/docker-compose.yml` remain for running an always-on hub on any machine later.
 

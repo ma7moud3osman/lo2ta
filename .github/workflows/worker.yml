@@ -1,16 +1,17 @@
-# Cloud half of Lo2ta (Supabase mode). Every 3 hours it:
+# Cloud half of Lo2ta (Supabase mode). Every 15 minutes it:
 #   1. applies database migrations (safe to repeat),
 #   2. runs `tick`: periodic jobs (re-checks, deal scans) and, only while the Mac
 #      bot is offline, answers waiting Telegram messages and sends queued alerts,
 #   3. works on fetch tasks that need no browser for up to 4 minutes.
-# Budget for a private repo (2,000 free minutes/month): 8 runs/day x ~7 billed minutes
-# = ~1,700 minutes/month. Do not raise the frequency without lowering --max-minutes.
+# The repository is public, so GitHub-hosted minutes are free and unlimited. If it is ever made
+# private again, go back to every 3 hours: 2,000 free minutes/month cover only ~8 runs/day.
+# GitHub may delay scheduled runs, and pauses them after 60 days without a commit.
 # Repository secrets: LO2TA_DB_URL, LO2TA_WORKER_TOKEN (a worker registered with no caps),
 # LO2TA_TELEGRAM_TOKEN, LO2TA_ADMIN_TELEGRAM_ID, LO2TA_SECRET.
 name: lo2ta-cloud
 on:
   schedule:
-    - cron: "17 */3 * * *"
+    - cron: "7,22,37,52 * * * *"
   workflow_dispatch:
 concurrency:
   group: lo2ta-cloud
