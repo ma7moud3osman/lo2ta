@@ -1,5 +1,5 @@
 """noon Egypt (noon.com/egypt-en). Its bot wall rejects plain HTTP clients, so it needs a real
-browser (installed Google Chrome) from a home connection."""
+browser (Playwright's Chromium) from a home connection."""
 
 import re
 

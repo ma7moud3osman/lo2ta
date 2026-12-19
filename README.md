@@ -18,7 +18,7 @@ the moment it is found — all through a Telegram bot, 100% free to run.
    Mac (while awake, launchd)                     GitHub Actions (every 3 h)
    · Telegram bot: instant replies                · migrate · jobs
    · scheduler · dashboard                        · answers Telegram + sends alerts
-   · worker: home IP + Google Chrome                only when the Mac bot is offline
+   · worker: home IP + Chromium                     only when the Mac bot is offline
      (Amazon, noon, Jumia)                         · worker without a browser
 ```
 

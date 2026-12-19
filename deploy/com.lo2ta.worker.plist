@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Mac worker (home connection + Google Chrome). Install:
+<!-- Mac worker (home connection + Chromium). Install:
      cp deploy/com.lo2ta.worker.plist ~/Library/LaunchAgents/
      launchctl load ~/Library/LaunchAgents/com.lo2ta.worker.plist
      Logs: ~/Library/Logs/lo2ta-worker.log -->

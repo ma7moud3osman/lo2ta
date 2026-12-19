@@ -48,7 +48,7 @@ class Fetcher:
             follow_redirects=True,
             timeout=30,
         )
-        self.browser_channel = browser_channel or os.environ.get("LO2TA_BROWSER_CHANNEL", "chrome")
+        self.browser_channel = browser_channel or os.environ.get("LO2TA_BROWSER_CHANNEL", "chromium")
         self._pw = None
         self._browser = None
         self._context = None
@@ -117,7 +117,7 @@ def browser_available(channel: str | None = None) -> bool:
         from playwright.sync_api import sync_playwright
     except ImportError:
         return False
-    channel = channel or os.environ.get("LO2TA_BROWSER_CHANNEL", "chrome")
+    channel = channel or os.environ.get("LO2TA_BROWSER_CHANNEL", "chromium")
     try:
         with sync_playwright() as pw:
             pw.chromium.launch(headless=True, channel=channel).close()

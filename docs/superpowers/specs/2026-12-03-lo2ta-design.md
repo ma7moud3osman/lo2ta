@@ -69,7 +69,7 @@ Oracle Cloud rejected the owner's card, so there is no always-on server. The own
 **The Mac, while awake** (launchd agents):
 
 - `lo2ta-hub serve`: the Telegram bot (instant replies), the scheduler and the dashboard. It writes a heartbeat to the database every minute.
-- `lo2ta-worker run`: the home connection plus Google Chrome, for the stores that block cloud servers or need a browser (Amazon, Noon, Jumia).
+- `lo2ta-worker run`: the home connection plus Playwright's Chromium (never the installed Google Chrome), for the stores that block cloud servers or need a browser (Amazon, Noon, Jumia).
 
 **GitHub Actions, every 3 hours** (private repo, ~1,700 of 2,000 free minutes a month):
 
