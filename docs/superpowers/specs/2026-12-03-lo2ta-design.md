@@ -75,7 +75,7 @@ Oracle Cloud rejected the owner's card, so there is no always-on server. The own
 
 - applies migrations;
 - `lo2ta-hub tick`: runs the due jobs (re-checks, deal scans). Only when the Mac heartbeat is older than 5 minutes, it also answers waiting Telegram messages and sends queued alerts. This keeps the two from polling Telegram at the same time;
-- a worker without a browser for about 4 minutes, then one more `tick` to send what it produced.
+- a worker with Chromium (browser stores; owner's decision 2026-12-19) for about 4 minutes, then one more `tick` to send what it produced.
 
 **Routing:**
 

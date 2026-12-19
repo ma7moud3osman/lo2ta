@@ -2,7 +2,7 @@
 #   1. applies database migrations (safe to repeat),
 #   2. runs `tick`: periodic jobs (re-checks, deal scans) and, only while the Mac
 #      bot is offline, answers waiting Telegram messages and sends queued alerts,
-#   3. works on fetch tasks that need no browser for up to 4 minutes.
+#   3. works on fetch tasks (Chromium included, for browser stores) for up to 4 minutes.
 # The repository is public, so GitHub-hosted minutes are free and unlimited. If it is ever made
 # private again, go back to every 3 hours: 2,000 free minutes/month cover only ~8 runs/day.
 # GitHub may delay scheduled runs, and pauses them after 60 days without a commit.
@@ -37,7 +37,10 @@ jobs:
       - if: steps.cfg.outputs.ready == '1'
         uses: astral-sh/setup-uv@v6
       - if: steps.cfg.outputs.ready == '1'
-        run: uv sync --frozen --no-dev
+        run: uv sync --frozen --no-dev --extra browser
+      - if: steps.cfg.outputs.ready == '1'
+        name: Install Chromium (browser stores)
+        run: uv run playwright install --with-deps chromium
       - if: steps.cfg.outputs.ready == '1'
         name: Migrate
         run: uv run lo2ta-hub migrate
@@ -46,7 +49,7 @@ jobs:
         run: uv run lo2ta-hub tick
       - if: steps.cfg.outputs.ready == '1'
         name: Work for up to 4 minutes
-        run: uv run lo2ta-worker run --no-browser --max-minutes 4 --idle-sleep 30
+        run: uv run lo2ta-worker run --max-minutes 4 --idle-sleep 30
       - if: steps.cfg.outputs.ready == '1'
         name: Send what the work produced
         run: uv run lo2ta-hub tick

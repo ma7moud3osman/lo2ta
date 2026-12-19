@@ -19,7 +19,7 @@ the moment it is found — all through a Telegram bot, 100% free to run.
    · Telegram bot: instant replies                · migrate · jobs
    · scheduler · dashboard                        · answers Telegram + sends alerts
    · worker: home IP + Chromium                     only when the Mac bot is offline
-     (Amazon, noon, Jumia)                         · worker without a browser
+     (Amazon, noon, Jumia)                         · worker with Chromium      
 ```
 
 - There is no server to keep running: the shared database is the hub. Workers lease tasks
@@ -100,7 +100,7 @@ Then send `/start` to the bot. Admin commands: `/adduser <id>`, `/removeuser <id
 ### 3. GitHub Actions
 
 ```bash
-uv run lo2ta-hub add-worker github        # no caps: no browser, not the home connection
+uv run lo2ta-hub add-worker github --cap browser  # Chromium on GitHub, not the home connection
 ```
 
 Add repository secrets (Settings → Secrets and variables → Actions, or `gh secret set NAME`):
