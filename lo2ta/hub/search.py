@@ -48,6 +48,52 @@ def _search_sites(session: Session) -> list[tuple[Site, object]]:
     return out
 
 
+class SearchBatch:
+    """Many searches in one run (search watches: ~3,000 store searches): the stores and the open
+    search-page tasks are read once, and new tasks are written together, instead of ~80 queries
+    per search. Same result as `enqueue_page` per store, which a remote database made take
+    over 9 minutes."""
+
+    def __init__(self, session: Session):
+        self.sites = _search_sites(session)
+        site_ids = [site.id for site, _ in self.sites]
+        self.open = (
+            set(
+                session.execute(
+                    select(Task.site_id, Task.url).where(
+                        Task.site_id.in_(site_ids),
+                        Task.kind == TaskKind.FETCH_LISTING,
+                        Task.status.in_([TaskStatus.PENDING, TaskStatus.LEASED]),
+                    )
+                ).all()
+            )
+            if site_ids
+            else set()
+        )
+
+    def add_tasks(
+        self, session: Session, search: Search, query: str, now: datetime, priority: int
+    ) -> Search | None:
+        for site, adapter in self.sites:
+            url = adapter.search_url(query)
+            if (site.id, url) in self.open:
+                continue
+            self.open.add((site.id, url))
+            session.add(
+                Task(
+                    site_id=site.id,
+                    url=url,
+                    kind=TaskKind.FETCH_LISTING,
+                    payload={"search_id": search.id},
+                    priority=priority,
+                    not_before=now,
+                    created_at=now,
+                )
+            )
+            search.tasks_total += 1
+        return search if search.tasks_total else None
+
+
 def _create(
     session: Session,
     query: str,
@@ -55,10 +101,13 @@ def _create(
     product_id: int | None,
     now: datetime,
     priority: int = SEARCH_PRIORITY,
+    batch: "SearchBatch | None" = None,
 ) -> Search | None:
     search = Search(query=query[:300], chat_id=chat_id, product_id=product_id, created_at=now)
     session.add(search)
     session.flush()
+    if batch is not None:
+        return batch.add_tasks(session, search, query, now, priority)
     for site, adapter in _search_sites(session):
         task = enqueue_page(
             session,

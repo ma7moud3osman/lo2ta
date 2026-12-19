@@ -34,14 +34,22 @@ WATCH_SEARCH_PRIORITY = 5
 
 
 def run_search_watches(session: Session, now: datetime) -> int:
-    from lo2ta.hub.search import _create
+    from lo2ta.hub.search import SearchBatch, _create
 
     created = 0
-    for watch in session.scalars(select(SearchWatch).where(SearchWatch.active.is_(True))):
+    batch = None
+    for watch in session.scalars(select(SearchWatch).where(SearchWatch.active.is_(True))).all():
+        batch = batch or SearchBatch(session)
         for query in watch.queries:
             # Spread the run so stores (Amazon answers 503 to bursts) see one search at a time.
             search = _create(
-                session, query, None, None, now + SPREAD * created, priority=WATCH_SEARCH_PRIORITY
+                session,
+                query,
+                None,
+                None,
+                now + SPREAD * created,
+                priority=WATCH_SEARCH_PRIORITY,
+                batch=batch,
             )
             if search is not None:
                 search.watch_id = watch.id
