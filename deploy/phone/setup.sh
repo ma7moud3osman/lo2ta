@@ -28,6 +28,13 @@ if [ ! -f "$APP/.env" ]; then
   chmod 600 "$APP/.env"
 fi
 
+# Older versions ran the worker all the time: stop it first (Debian refuses a second login while
+# it runs), and its start-at-boot script.
+pkill -f "$APP/run.sh" 2>/dev/null || true
+pkill -f "proot-distro login debian" 2>/dev/null || true
+rm -f "$APP/run.sh" "$HOME/.termux/boot/lo2ta.sh"
+termux-wake-unlock 2>/dev/null || true
+
 export DEBIAN_FRONTEND=noninteractive
 pkg update -y -o Dpkg::Options::=--force-confold
 pkg install -y -o Dpkg::Options::=--force-confold proot-distro termux-api util-linux
@@ -63,11 +70,6 @@ proot-distro login debian --termux-home -- bash -c '
 termux-wake-unlock
 BURST
 chmod +x "$APP/burst.sh"
-
-# Older versions ran the worker all the time: stop that and its start-at-boot script.
-pkill -f "$APP/run.sh" 2>/dev/null || true
-rm -f "$APP/run.sh" "$HOME/.termux/boot/lo2ta.sh"
-termux-wake-unlock || true
 
 # Every 15 minutes with a network, kept across restarts of the phone.
 termux-job-scheduler --cancel --job-id 1 >/dev/null 2>&1 || true
