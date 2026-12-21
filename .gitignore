@@ -23,3 +23,6 @@ build/
 .DS_Store
 .idea/
 .vscode/
+
+# Phone worker secrets (DB URL + token), sent to the phone, never committed
+deploy/phone/*.env
