@@ -31,7 +31,7 @@ fi
 # Older versions ran the worker all the time: stop it first (Debian refuses a second login while
 # it runs), and its start-at-boot script.
 pkill -f "$APP/run.sh" 2>/dev/null || true
-pkill -f "proot-distro login debian" 2>/dev/null || true
+pkill -f "proot-distro/containers/debian" 2>/dev/null || true
 rm -f "$APP/run.sh" "$HOME/.termux/boot/lo2ta.sh"
 termux-wake-unlock 2>/dev/null || true
 
