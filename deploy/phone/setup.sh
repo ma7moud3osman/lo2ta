@@ -32,6 +32,7 @@ fi
 # it runs), and its start-at-boot script.
 pkill -f "$APP/run.sh" 2>/dev/null || true
 pkill -f "proot-distro/containers/debian" 2>/dev/null || true
+pkill -9 -f "lo2ta-worker run" 2>/dev/null || true  # can outlive its killed Debian session
 rm -f "$APP/run.sh" "$HOME/.termux/boot/lo2ta.sh"
 termux-wake-unlock 2>/dev/null || true
 
