@@ -20,6 +20,9 @@ def main(argv: list[str] | None = None) -> None:
     run.add_argument("--idle-sleep", type=float, default=60)
     run.add_argument("--no-browser", action="store_true")
     run.add_argument(
+        "--exit-when-idle", action="store_true", help="stop when no task is waiting (phone bursts)"
+    )
+    run.add_argument(
         "--threads",
         type=int,
         default=int(os.environ.get("LO2TA_WORKER_THREADS", "4")),
@@ -57,6 +60,7 @@ def main(argv: list[str] | None = None) -> None:
                 args.threads,
                 idle_sleep=args.idle_sleep,
                 max_seconds=max_seconds,
+                exit_when_idle=args.exit_when_idle,
             )
             logging.info("worker finished; %d task(s) done", done)
     finally:

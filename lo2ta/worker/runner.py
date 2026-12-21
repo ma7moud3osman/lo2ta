@@ -139,8 +139,10 @@ def run_loop(
     max_seconds: float | None = None,
     sleep=time.sleep,
     clock=time.monotonic,
+    exit_when_idle: bool = False,
 ) -> int:
-    """Work until the queue is empty for good (max_seconds) or forever. Returns tasks done."""
+    """Work until the queue is empty for good (max_seconds) or forever. Returns tasks done.
+    `exit_when_idle`: stop at the first empty queue (a phone woken in bursts lets itself sleep)."""
     started = clock()
     done = 0
     while max_seconds is None or clock() - started < max_seconds:
@@ -155,6 +157,8 @@ def run_loop(
                 log.warning("database unreachable: %s", e)
             else:
                 raise
+        if exit_when_idle:
+            break
         if max_seconds is not None and clock() - started + idle_sleep >= max_seconds:
             break
         sleep(idle_sleep)
@@ -168,17 +172,19 @@ def run_parallel(
     threads: int,
     idle_sleep: float = 60,
     max_seconds: float | None = None,
+    exit_when_idle: bool = False,
 ) -> int:
     """`threads` loops over one hub and one fetcher (its per-host and per-platform spacing is
     shared). Only the first loop may take browser stores: one browser is not shared across
     threads. The others take plain-HTTP stores, so a long search-watch run finishes in time."""
+    opts = {"idle_sleep": idle_sleep, "max_seconds": max_seconds, "exit_when_idle": exit_when_idle}
     if threads <= 1:
-        return run_loop(hub, fetcher, adapters, idle_sleep=idle_sleep, max_seconds=max_seconds)
+        return run_loop(hub, fetcher, adapters, **opts)
     http_only = [name for name in adapters if not get_adapter(name).needs_browser]
     counts = [0] * threads
 
     def loop(i: int, names: list[str]) -> None:
-        counts[i] = run_loop(hub, fetcher, names, idle_sleep=idle_sleep, max_seconds=max_seconds)
+        counts[i] = run_loop(hub, fetcher, names, **opts)
 
     extra = [
         threading.Thread(target=loop, args=(i, http_only), daemon=True, name=f"worker-{i}")

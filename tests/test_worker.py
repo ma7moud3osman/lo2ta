@@ -117,6 +117,15 @@ def test_run_loop_stops_after_max_seconds(hub):
     assert done == 0 and sleeps == [60, 60]
 
 
+def test_run_loop_exits_at_the_first_empty_queue_when_asked(hub):
+    client, _ = hub
+    sleeps = []
+    done = run_loop(
+        client, FakeFetcher(), ["jumia"], idle_sleep=60, sleep=sleeps.append, exit_when_idle=True
+    )
+    assert done == 0 and sleeps == []
+
+
 def test_rate_limiter_spaces_requests_per_host():
     t = [0.0]
     slept = []
@@ -155,7 +164,7 @@ def test_parallel_loops_keep_browser_stores_on_the_first_loop(hub, monkeypatch):
 
     seen = []
 
-    def fake_loop(client, fetcher, adapters, idle_sleep=60, max_seconds=None):
+    def fake_loop(client, fetcher, adapters, idle_sleep=60, max_seconds=None, exit_when_idle=False):
         seen.append(list(adapters))
         return 1
 

@@ -48,7 +48,8 @@ class Fetcher:
             follow_redirects=True,
             timeout=30,
         )
-        self.browser_channel = browser_channel or os.environ.get("LO2TA_BROWSER_CHANNEL", "chromium")
+        default = os.environ.get("LO2TA_BROWSER_CHANNEL", "chromium")
+        self.browser_channel = browser_channel or default
         self._pw = None
         self._browser = None
         self._context = None
