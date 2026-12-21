@@ -323,6 +323,13 @@ def test_amazon_com_refuses_page_not_localised_to_egypt():
     assert AmazonComAdapter().parse_product(shut, "https://www.amazon.com/dp/B0G46KSR4B") == []
 
 
+def test_amazon_com_unavailable_item_has_no_offer_instead_of_failing():
+    from lo2ta.adapters.abroad import AmazonComAdapter
+
+    html = fixture("amazon_com_unavailable")  # Deliver to Egypt, "Currently unavailable"
+    assert AmazonComAdapter().parse_product(html, "https://www.amazon.com/dp/B0G46KSR4B") == []
+
+
 def test_aliexpress_product():
     from lo2ta.adapters.abroad import AliExpressAdapter
     from lo2ta.adapters.registry import adapter_for_url

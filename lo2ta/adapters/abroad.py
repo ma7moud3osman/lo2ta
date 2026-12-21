@@ -26,6 +26,7 @@ _EGYPT_CHARGES = re.compile(
     r"EGP\s*([\d,]+(?:\.\d+)?)\s*Shipping\s*(?:&amp;|&)\s*Import\s+Charges\s+to\s+Egypt"
 )
 _CANNOT_SHIP = ("cannot be shipped to your selected", "does not ship to egypt")
+_DELIVER_TO_EGYPT = re.compile(r"Deliver to(?:\s|&nbsp;|<[^>]*>)*Egypt")
 
 
 class AmazonComAdapter(AmazonEgAdapter):
@@ -44,10 +45,12 @@ class AmazonComAdapter(AmazonEgAdapter):
         if any(m in low for m in _CANNOT_SHIP):
             return []  # not sold to Egypt now: like an unavailable item, no price to keep
         charges = _EGYPT_CHARGES.search(html)
+        offers = super().parse_product(html, url)
         if charges is None:
+            if not offers and _DELIVER_TO_EGYPT.search(html):
+                return []  # localised to Egypt but "Currently unavailable": no price to keep
             # Not localised to Egypt (cloud IP): the price would be in USD.
             raise ParseError("amazon.com: no Egypt shipping and import charges on the page")
-        offers = super().parse_product(html, url)
         has_buy = tree.css_first("#add-to-cart-button, #buy-now-button") is not None
         return [
             o.model_copy(
