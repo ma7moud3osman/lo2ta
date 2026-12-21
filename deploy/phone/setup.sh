@@ -39,7 +39,7 @@ termux-wake-unlock 2>/dev/null || true
 export DEBIAN_FRONTEND=noninteractive
 pkg update -y -o Dpkg::Options::=--force-confold
 pkg install -y -o Dpkg::Options::=--force-confold proot-distro termux-api util-linux
-[ -d "$PREFIX/var/lib/proot-distro/installed-rootfs/debian" ] || proot-distro install debian
+[ -d "$PREFIX/var/lib/proot-distro/containers/debian" ] || [ -d "$PREFIX/var/lib/proot-distro/installed-rootfs/debian" ] || proot-distro install debian
 
 proot-distro login debian --termux-home -- bash -c '
   set -e
