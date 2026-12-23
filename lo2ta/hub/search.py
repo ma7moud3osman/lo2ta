@@ -303,7 +303,7 @@ def link_followup(session: Session, product: Product, chat_id: int | None, now: 
 
 SEARCH_TIMEOUT = timedelta(minutes=20)
 # Search watches are not waited on by anyone: give their store tasks until the next run.
-WATCH_SEARCH_TIMEOUT = timedelta(hours=5)
+WATCH_SEARCH_TIMEOUT = timedelta(hours=11)
 
 
 def finalize_stale_searches(session: Session, now: datetime) -> int:

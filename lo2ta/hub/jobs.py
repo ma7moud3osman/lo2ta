@@ -42,7 +42,9 @@ JOBS: dict[str, tuple[timedelta, Callable[[Session, datetime], object]]] = {
     "schedule_watched": (timedelta(minutes=5), schedule_watched),
     "finalize_searches": (timedelta(minutes=2), _finalize_searches),
     "deal_scan": (timedelta(hours=6), _deal_scan),
-    "search_watches": (timedelta(hours=6), _search_watches),
+    # Every 12 hours: every 6 made ~3,700 store tasks per run, three times what the workers
+    # finish, so most timed out unread.
+    "search_watches": (timedelta(hours=12), _search_watches),
     "discovery": (timedelta(hours=24), _discovery),
     "cleanup": (timedelta(hours=24), cleanup),
 }

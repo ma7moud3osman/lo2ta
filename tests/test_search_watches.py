@@ -132,7 +132,7 @@ def test_watch_search_waits_for_store_retries_instead_of_timing_out(session):
     search_hook(session, task, [], NOW)
     assert task.status == TaskStatus.PENDING and search.tasks_done == 0
     assert finalize_stale_searches(session, NOW + timedelta(minutes=30)) == 0
-    assert finalize_stale_searches(session, NOW + timedelta(hours=6)) == 1
+    assert finalize_stale_searches(session, NOW + timedelta(hours=12)) == 1
 
 
 def test_watch_searches_queue_below_a_persons_search(session):
