@@ -40,7 +40,8 @@ def requeue_expired(session: Session, now: datetime) -> int:
     return len(expired)
 
 
-def _eligible(task: Task, site: Site, worker: Worker, now: datetime, fallback: timedelta) -> bool:
+def _eligible(task, site, worker: Worker, now: datetime, fallback: timedelta) -> bool:
+    """`task` and `site` need only the fields read here (rows of a few columns will do)."""
     caps = set(worker.capabilities or [])
     if site.needs_browser and "browser" not in caps:
         return False
@@ -59,8 +60,16 @@ def lease_task(
     fallback = timedelta(seconds=int(get_setting(session, "residential_fallback_seconds")))
     lease_for = timedelta(seconds=int(get_setting(session, "lease_seconds")))
 
+    # Only the columns `_eligible` reads: the full task is loaded once claimed. Full rows of
+    # every candidate, on every lease, were a large part of the database's transfer.
     query = (
-        select(Task, Site)
+        select(
+            Task.id,
+            Task.not_before,
+            Task.failed_worker_ids,
+            Site.needs_browser,
+            Site.needs_residential_ip,
+        )
         .join(Site, Site.id == Task.site_id)
         .where(Task.status == TaskStatus.PENDING, Task.not_before <= now, Site.active.is_(True))
         .order_by(Task.priority.desc(), Task.not_before, Task.id)
@@ -77,13 +86,13 @@ def lease_task(
             or_(Site.needs_residential_ip.is_(False), Task.not_before <= now - fallback)
         )
 
-    for task, site in session.execute(query).all():
-        if not _eligible(task, site, worker, now, fallback):
+    for row in session.execute(query).all():
+        if not _eligible(row, row, worker, now, fallback):
             continue
         # Optimistic claim: only succeeds if nobody leased it in the meantime.
         claimed = session.execute(
             update(Task)
-            .where(Task.id == task.id, Task.status == TaskStatus.PENDING)
+            .where(Task.id == row.id, Task.status == TaskStatus.PENDING)
             .values(
                 status=TaskStatus.LEASED,
                 lease_worker_id=worker.id,
@@ -92,7 +101,8 @@ def lease_task(
             )
         ).rowcount
         if claimed:
-            session.refresh(task)
+            task = session.get(Task, row.id)
+            session.refresh(task)  # the claim bypassed the ORM: drop any stale copy
             return task
     return None
 

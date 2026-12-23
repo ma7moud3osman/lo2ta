@@ -309,19 +309,28 @@ WATCH_SEARCH_TIMEOUT = timedelta(hours=5)
 def finalize_stale_searches(session: Session, now: datetime) -> int:
     """Answer searches whose store tasks are all finished, or that waited too long (a lease that
     expired never reaches the search hook)."""
+    searches = session.scalars(select(Search).where(Search.completed_at.is_(None))).all()
+    if not searches:
+        return 0
+    # One read of the open tasks for every search, ids only: reading them all once per search
+    # returned ~150,000 rows a pass and used up the database's transfer quota.
+    search_id = Task.payload["search_id"].as_integer()
+    open_ids: dict[int, list[int]] = {}
+    for task_id, sid in session.execute(
+        select(Task.id, search_id).where(
+            Task.status.in_([TaskStatus.PENDING, TaskStatus.LEASED]),
+            search_id.in_([search.id for search in searches]),
+        )
+    ):
+        open_ids.setdefault(sid, []).append(task_id)
     done = 0
-    for search in session.scalars(select(Search).where(Search.completed_at.is_(None))):
-        open_tasks = [
-            task
-            for task in session.scalars(
-                select(Task).where(Task.status.in_([TaskStatus.PENDING, TaskStatus.LEASED]))
-            )
-            if (task.payload or {}).get("search_id") == search.id
-        ]
+    for search in searches:
+        task_ids = open_ids.get(search.id, [])
         timeout = WATCH_SEARCH_TIMEOUT if search.watch_id else SEARCH_TIMEOUT
-        if open_tasks and now - search.created_at < timeout:
+        if task_ids and now - search.created_at < timeout:
             continue
-        for task in open_tasks:
+        timed_out = session.scalars(select(Task).where(Task.id.in_(task_ids))) if task_ids else []
+        for task in timed_out:
             task.status = TaskStatus.FAILED
             task.last_error = "search timed out"
         complete_search(session, search, now)

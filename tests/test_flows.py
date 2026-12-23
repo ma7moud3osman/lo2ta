@@ -691,3 +691,28 @@ def test_rematch_decides_clear_waiting_questions(session):
     )
     assert p.model == "honorx5cplus"
     assert "rematch" in run_due_jobs(session, NOW) and "rematch" not in run_due_jobs(session, NOW)
+
+
+def test_stale_search_check_reads_the_task_table_once_however_many_searches(session):
+    from sqlalchemy import event
+
+    from lo2ta.hub.search import finalize_stale_searches
+
+    f.site(session)
+    for tid in range(1, 6):
+        logic.text_message(session, f.user(session, tid=tid), f"Galaxy A{tid}", logic.State(), NOW)
+    session.flush()
+    reads = []
+
+    def count(conn, cursor, statement, *args):
+        if statement.lstrip().upper().startswith("SELECT") and "FROM tasks" in statement:
+            reads.append(statement)
+
+    engine = session.get_bind()
+    event.listen(engine, "before_cursor_execute", count)
+    try:
+        assert finalize_stale_searches(session, NOW + timedelta(minutes=5)) == 0
+    finally:
+        event.remove(engine, "before_cursor_execute", count)
+    assert len(reads) == 1
+    assert finalize_stale_searches(session, NOW + timedelta(minutes=25)) == 5
